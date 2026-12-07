@@ -1,18 +1,18 @@
 {
-  "lastUpdated": "2026-11-30T19:54:05.493Z",
-  "formattedDate": "30 de noviembre de 2026",
-  "displayDate": "30/11/2026",
+  "lastUpdated": "2026-12-07T20:26:22.948Z",
+  "formattedDate": "7 de diciembre de 2026",
+  "displayDate": "07/12/2026",
   "totalProducts": {
-    "actual": 2658,
-    "golopolis": 5029,
+    "actual": 3154,
+    "golopolis": 5047,
     "mercadolibre": 5191
   },
   "validation": {
     "status": "PASSED",
-    "checkedAt": "2026-11-30T19:54:02.421Z",
+    "checkedAt": "2026-12-07T20:26:19.607Z",
     "newProductsAdded": {
-      "actual": 0,
-      "golopolis": 20,
+      "actual": 496,
+      "golopolis": 18,
       "mercadolibre": 0
     },
     "liveVerification": {
