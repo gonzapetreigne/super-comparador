@@ -2,9 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Súper Comparador | Las Flores</title>
-  <meta name="description" content="Comparador de precios en Las Flores: Golópolis, Actual, Día% y Mercado Libre Full">
+  <meta name="description" content="Comparador de precios en Las Flores: Golópolis, Actual y Día%">
   
   <!-- PWA & Mobile Meta -->
   <link rel="manifest" href="/manifest.json">
@@ -27,6 +27,9 @@
     tailwind.config = {
       theme: {
         extend: {
+          screens: {
+            xs: '400px'
+          },
           colors: {
             brand: {
               50: '#ecfdf5',
@@ -38,8 +41,7 @@
             },
             golo: '#84cc16',
             actual: '#ea580c',
-            dia: '#dc2626',
-            meli: '#eab308'
+            dia: '#dc2626'
           }
         }
       }
@@ -91,7 +93,7 @@
               <span class="truncate">Súper Comparador</span>
               <span class="text-[9px] sm:text-[10px] bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-extrabold px-1.5 py-0.5 rounded-full uppercase tracking-wider shadow-sm shrink-0">Las Flores</span>
             </h1>
-            <p class="text-[10px] sm:text-xs text-cyan-200/80 font-medium truncate">Golópolis • Actual • Día% • Mercado Libre Full</p>
+            <p class="text-[10px] sm:text-xs text-cyan-200/80 font-medium truncate">Golópolis • Actual • Día%</p>
           </div>
         </button>
         
@@ -129,7 +131,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
             </svg>
             <!-- Clear Input Button -->
-            <button type="button" id="clearSearchBtn" class="hidden absolute right-3 top-2.5 text-slate-400 hover:text-slate-600">
+            <button type="button" id="clearSearchBtn" class="hidden absolute right-3 top-2.5 text-slate-400 hover:text-slate-600" aria-label="Limpiar búsqueda">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
               </svg>
@@ -164,7 +166,7 @@
         <div class="flex items-center gap-1.5 font-medium">
           <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
           <span>Última actualización de precios:</span>
-          <strong id="headerLastUpdateDate" class="text-white font-black tracking-wide">12 de octubre de 2026</strong>
+          <strong id="headerLastUpdateDate" class="text-white font-black tracking-wide">Cargando...</strong>
         </div>
         <span class="text-[10px] text-cyan-300/70 font-semibold hidden sm:inline">Precios verificados en sucursal</span>
       </div>
@@ -180,32 +182,25 @@
         </span>
       </div>
 
-      <!-- Cuenta DNI Switch -->
-      <label class="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 py-1 rounded-xl border border-cyan-500/30 shrink-0 transition">
-        <input type="checkbox" id="toggleDNI" class="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 cursor-pointer accent-emerald-500">
-        <div class="flex flex-col">
-          <span class="font-bold text-slate-100 leading-none text-xs">Cuenta DNI</span>
-          <span class="text-[10px] text-emerald-400 font-semibold">-20% reintegro</span>
-        </div>
-      </label>
+      <div class="flex items-center gap-2.5 shrink-0">
+        <!-- Cuenta DNI Switch -->
+        <label class="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 py-1 rounded-xl border border-cyan-500/30 shrink-0 transition">
+          <input type="checkbox" id="toggleDNI" class="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 cursor-pointer accent-emerald-500">
+          <div class="flex flex-col">
+            <span class="font-bold text-slate-100 leading-none text-xs">Cuenta DNI</span>
+            <span class="text-[10px] text-emerald-400 font-semibold">-20% reintegro</span>
+          </div>
+        </label>
 
-      <!-- Club Día Switch -->
-      <label class="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 py-1 rounded-xl border border-red-500/30 shrink-0 transition" title="Aplica 15% de descuento en Día% para socios">
-        <input type="checkbox" id="toggleClubDia" class="w-4 h-4 rounded text-red-500 focus:ring-red-400 cursor-pointer accent-red-500">
-        <div class="flex flex-col">
-          <span class="font-bold text-slate-100 leading-none text-xs">Club Día%</span>
-          <span class="text-[10px] text-red-400 font-semibold">-15% socios</span>
-        </div>
-      </label>
-
-      <!-- Meli Full Envío Gratis Switch -->
-      <label class="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 py-1 rounded-xl border border-amber-500/30 shrink-0 transition" title="Activa o desactiva Mercado Libre de la comparativa">
-        <input type="checkbox" id="toggleMeliFull" checked class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 cursor-pointer accent-amber-500">
-        <div class="flex flex-col">
-          <span class="font-bold text-slate-100 leading-none text-xs">Meli Full</span>
-          <span class="text-[10px] text-amber-400 font-semibold">Online / Envíos</span>
-        </div>
-      </label>
+        <!-- Club Día Switch -->
+        <label class="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 py-1 rounded-xl border border-red-500/30 shrink-0 transition" title="Aplica 15% de descuento en Día% para socios">
+          <input type="checkbox" id="toggleClubDia" class="w-4 h-4 rounded text-red-500 focus:ring-red-400 cursor-pointer accent-red-500">
+          <div class="flex flex-col">
+            <span class="font-bold text-slate-100 leading-none text-xs">Club Día%</span>
+            <span class="text-[10px] text-red-400 font-semibold">-15% socios</span>
+          </div>
+        </label>
+      </div>
     </div>
   </div>
 
@@ -219,7 +214,7 @@
       <div id="heroBannerCard" class="mb-4 rounded-2xl overflow-hidden shadow-2xl border border-cyan-500/30 relative group bg-[#071924]">
         <img 
           src="/banner.jpeg" 
-          alt="Súper Comparador - Golópolis, Actual, Día% y Mercado Libre" 
+          alt="Súper Comparador - Golópolis, Actual y Día%" 
           class="w-full h-36 sm:h-48 md:h-56 object-cover object-center block transform group-hover:scale-[1.01] transition duration-500"
           loading="eager"
         />
@@ -238,11 +233,11 @@
               📍 Las Flores
             </span>
             <span class="text-[11px] text-slate-200 font-semibold drop-shadow hidden xs:inline">
-              Precios actualizados hoy
+              Supermercados locales
             </span>
           </div>
           <span class="text-[10px] font-bold text-amber-300 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-sm border border-amber-400/30">
-            4 Tiendas en 1
+            3 Tiendas en 1
           </span>
         </div>
       </div>
@@ -258,7 +253,7 @@
         </div>
         
         <!-- Indicadores por tienda -->
-        <div id="searchStatsGrid" class="grid grid-cols-4 gap-2 text-center text-xs">
+        <div id="searchStatsGrid" class="grid grid-cols-3 gap-2 text-center text-xs">
           <div class="bg-emerald-950/40 border border-lime-500/30 rounded-xl p-1.5 flex flex-col items-center justify-between">
             <div class="flex items-center justify-center gap-1 w-full">
               <img src="/logos/golopolis.svg" alt="Golópolis" class="h-3 max-w-[28px] object-contain shrink-0" onerror="this.style.display='none'">
@@ -283,14 +278,6 @@
             <div class="text-[10px] text-red-300/80 font-medium">Online</div>
             <div id="countDia" class="text-xs font-black text-white mt-0.5">0</div>
           </div>
-          <div id="statBoxMeli" class="bg-amber-950/40 border border-amber-500/30 rounded-xl p-1.5 flex flex-col items-center justify-between">
-            <div class="flex items-center justify-center gap-1 w-full">
-              <img src="/logos/mercadolibre.svg" alt="Meli" class="h-3.5 w-3.5 object-contain shrink-0" onerror="this.style.display='none'">
-              <span class="font-black text-amber-400 text-[11px] truncate">M. Libre</span>
-            </div>
-            <div class="text-[10px] text-amber-300/80 font-medium">Full ⚡</div>
-            <div id="countMeli" class="text-xs font-black text-white mt-0.5">0</div>
-          </div>
         </div>
 
         <!-- Detalle de última actualización en la barra de búsqueda -->
@@ -298,24 +285,9 @@
           <div class="flex items-center gap-1.5 font-medium">
             <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
             <span>Última actualización de precios:</span>
-            <strong id="searchLastUpdateDate" class="text-white font-black tracking-wide">18 de septiembre de 2026</strong>
+            <strong id="searchLastUpdateDate" class="text-white font-black tracking-wide">Cargando...</strong>
           </div>
           <span class="text-[10px] text-cyan-300/80 bg-cyan-950/60 px-2 py-0.5 rounded-md border border-cyan-500/30 font-semibold">Semanal</span>
-        </div>
-
-        <!-- Aviso inteligente cuando Mercado Libre está bloqueado por firewall en nube -->
-        <div id="meliCloudNotice" class="hidden mt-2.5 p-2.5 bg-amber-950/40 border border-amber-500/40 rounded-xl text-xs text-amber-200 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-base shrink-0">🛡️</span>
-            <div class="min-w-0">
-              <p class="font-bold text-[11px] leading-tight">Mercado Libre protegió sus precios en la nube</p>
-              <p class="text-[10px] text-amber-300/80 leading-tight truncate">En Vercel se activa su firewall anti-bot. Puedes abrir la búsqueda directa:</p>
-            </div>
-          </div>
-          <a id="meliDirectLink" href="#" target="_blank" rel="noopener noreferrer" class="shrink-0 bg-amber-400 hover:bg-amber-500 active:scale-95 text-amber-950 font-bold px-2.5 py-1.5 rounded-lg text-[11px] shadow-sm transition inline-flex items-center gap-1">
-            <span>Abrir Meli</span>
-            <span class="text-[9px]">↗</span>
-          </a>
         </div>
       </div>
 
@@ -323,7 +295,7 @@
       <div id="emptyState" class="text-center py-6 px-4">
         <h2 class="text-lg font-black text-white">Compara precios al instante</h2>
         <p class="text-sm text-slate-300 max-w-sm mx-auto mt-1 mb-6">
-          Escribe un producto arriba o toca los botones populares para comparar en <strong class="text-cyan-300">Golópolis, Actual, Día% y Mercado Libre Full</strong>.
+          Escribe un producto arriba o toca los botones populares para comparar en <strong class="text-cyan-300">Golópolis, Actual y Día%</strong>.
         </p>
 
         <!-- Tarjetas de Características -->
@@ -332,7 +304,7 @@
             <div class="text-2xl">⚡</div>
             <div>
               <h3 class="font-bold text-xs text-white">Precios Actualizados</h3>
-              <p class="text-[11px] text-slate-300">Consulta los precios actualizados de hoy directamente de cada sucursal.</p>
+              <p class="text-[11px] text-slate-300">Consulta los precios actualizados directamente de cada supermercado local.</p>
             </div>
           </div>
           <div class="bg-[#0c2331]/80 backdrop-blur-md p-3.5 rounded-xl border border-cyan-500/20 shadow-sm flex items-start gap-3">
@@ -355,8 +327,8 @@
       <!-- Estado de Carga (Spinner) -->
       <div id="loadingState" class="hidden py-16 text-center">
         <div class="inline-block animate-spin w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full mb-3"></div>
-        <h3 class="text-base font-bold text-slate-700">Consultando supermercados...</h3>
-        <p class="text-xs text-slate-400 mt-1">Buscando en Golópolis, Actual, Día% y Mercado Libre</p>
+        <h3 class="text-base font-bold text-slate-100">Consultando supermercados...</h3>
+        <p class="text-xs text-slate-300 mt-1">Buscando en Golópolis, Actual y Día%</p>
       </div>
 
       <!-- Lista de Tarjetas de Comparación -->
@@ -374,12 +346,12 @@
     <section id="viewCart" class="tab-view hidden">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <h2 class="text-lg font-black text-slate-900 flex items-center gap-2">
+          <h2 class="text-lg font-black text-white flex items-center gap-2">
             <span>🛒</span> Canasta de Compras
           </h2>
-          <p class="text-xs text-slate-500">Calcula y compara el total entre todas las opciones</p>
+          <p class="text-xs text-cyan-200/80">Calcula y compara el total entre los 3 supermercados</p>
         </div>
-        <button id="clearCartBtn" class="text-xs text-red-600 hover:text-red-700 font-bold bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-200 transition">
+        <button id="clearCartBtn" class="text-xs text-red-200 hover:text-white font-bold bg-red-950/60 hover:bg-red-900/80 px-2.5 py-1.5 rounded-lg border border-red-500/40 transition">
           Vaciar Canasta
         </button>
       </div>
@@ -412,7 +384,7 @@
 
           <div class="flex items-baseline justify-between mt-2">
             <div>
-              <span class="text-xs text-emerald-200 font-medium">Total Óptimo a Pagar:</span>
+              <span class="text-xs text-emerald-200 font-medium">Total a Pagar:</span>
               <div id="splitOptimalTotal" class="text-3xl font-black tracking-tight text-white">$0</div>
             </div>
             <div class="text-right">
@@ -422,7 +394,7 @@
           </div>
 
           <!-- Desglose por tienda -->
-          <div class="mt-3 pt-3 border-t border-white/20 grid grid-cols-2 gap-2 text-xs">
+          <div class="mt-3 pt-3 border-t border-white/20 grid grid-cols-3 gap-2 text-xs">
             <div class="bg-white/10 rounded-xl p-2">
               <div class="font-bold text-lime-200">Golópolis:</div>
               <div id="splitGoloSummary" class="text-[11px] text-slate-100 font-medium">0 items ($0)</div>
@@ -435,10 +407,6 @@
               <div class="font-bold text-red-200">Día%:</div>
               <div id="splitDiaSummary" class="text-[11px] text-slate-100 font-medium">0 items ($0)</div>
             </div>
-            <div class="bg-white/10 rounded-xl p-2">
-              <div class="font-bold text-yellow-200">Mercado Libre Full:</div>
-              <div id="splitMeliSummary" class="text-[11px] text-slate-100 font-medium">0 items ($0)</div>
-            </div>
           </div>
         </div>
 
@@ -447,7 +415,7 @@
           <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
             Total si compras todo en un solo súper:
           </h3>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+          <div class="grid grid-cols-3 gap-2 text-center text-xs">
             <div class="p-2.5 rounded-xl border border-lime-300 bg-lime-50/60">
               <div class="font-bold text-lime-800">Golópolis</div>
               <div id="totalGoloWhole" class="text-base font-black text-slate-900 mt-1">$0</div>
@@ -463,11 +431,6 @@
               <div id="totalDiaWhole" class="text-base font-black text-slate-900 mt-1">$0</div>
               <div id="coverageDia" class="text-[10px] text-slate-500">0/0 items</div>
             </div>
-            <div class="p-2.5 rounded-xl border border-amber-200 bg-amber-50/50">
-              <div class="font-bold text-amber-700">Mercado Libre</div>
-              <div id="totalMeliWhole" class="text-base font-black text-slate-900 mt-1">$0</div>
-              <div id="coverageMeli" class="text-[10px] text-slate-500">0/0 items</div>
-            </div>
           </div>
         </div>
 
@@ -475,13 +438,13 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2 px-1">
             <div class="flex items-center gap-2">
-              <h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Listas por Supermercado</h3>
-              <span id="cartItemsBadge" class="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">0 productos</span>
+              <h3 class="font-bold text-slate-100 text-xs uppercase tracking-wider">Listas por Supermercado</h3>
+              <span id="cartItemsBadge" class="text-[11px] font-bold text-emerald-950 bg-emerald-300 px-2 py-0.5 rounded-full">0 productos</span>
             </div>
-            <span class="text-[11px] text-slate-400 font-medium">Tildá los productos al comprar</span>
+            <span class="text-[11px] text-cyan-200/80 font-medium">Tildá los productos al comprar</span>
           </div>
 
-          <!-- Filtros de Tienda (Todos / Día / Actual / Golópolis / MELI) -->
+          <!-- Filtros de Tienda (Todos / Día / Actual / Golópolis) -->
           <div id="cartStoreFilterContainer" class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar py-1">
             <!-- Botones de filtro dinámicos -->
           </div>
@@ -508,10 +471,10 @@
     <section id="viewLists" class="tab-view hidden">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <h2 class="text-lg font-black text-slate-900 flex items-center gap-2">
+          <h2 class="text-lg font-black text-white flex items-center gap-2">
             <span>📋</span> Mis Listas Guardadas
           </h2>
-          <p class="text-xs text-slate-500">Guarda listas recurrentes (Compra del mes, asado, etc.)</p>
+          <p class="text-xs text-cyan-200/80">Guarda listas recurrentes (Compra del mes, asado, etc.)</p>
         </div>
       </div>
 
@@ -569,7 +532,7 @@
 
         <div class="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800">
           <span>Última corroboración:</span>
-          <span id="auditLastDate" class="text-cyan-200 font-bold">12 de octubre de 2026</span>
+          <span id="auditLastDate" class="text-cyan-200 font-bold">Cargando...</span>
         </div>
       </div>
 
@@ -578,11 +541,11 @@
           <span>⚙️</span> Tiendas y Sucursales Configuradas
         </h2>
         <p class="text-xs text-slate-500 mb-4 leading-relaxed">
-          Esta aplicación compara en tiempo real con las sucursales correspondientes a la ciudad de <strong>Las Flores, Buenos Aires</strong>:
+          Esta aplicación compara los precios de las sucursales de la ciudad de <strong>Las Flores, Buenos Aires</strong>:
         </p>
 
         <div class="space-y-2.5 text-xs">
-          <a href="https://golopolis.com.ar/app/?action=shop" target="_blank" class="flex items-center justify-between p-2.5 rounded-xl border border-lime-300 bg-lime-50 hover:bg-lime-100/70 transition">
+          <a href="https://golopolis.com.ar/app/?action=shop" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-xl border border-lime-300 bg-lime-50 hover:bg-lime-100/70 transition">
             <div>
               <div class="font-bold text-lime-950">Golópolis (Sucursal Las Flores)</div>
               <div class="text-[11px] text-lime-700 font-medium">Sucursal ID: 227 • golopolis.com.ar</div>
@@ -590,7 +553,7 @@
             <span class="text-xs text-lime-700 font-bold">Abrir web ↗</span>
           </a>
 
-          <a href="https://actualonline.com.ar/inicio" target="_blank" class="flex items-center justify-between p-2.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100/70 transition">
+          <a href="https://actualonline.com.ar/inicio" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100/70 transition">
             <div>
               <div class="font-bold text-orange-900">Actual Supermercados (Las Flores)</div>
               <div class="text-[11px] text-orange-700 font-medium">Sucursal ID: 10 (Av. Rivadavia 513) • actualonline.com.ar</div>
@@ -598,20 +561,12 @@
             <span class="text-xs text-orange-600 font-bold">Abrir web ↗</span>
           </a>
 
-          <a href="https://diaonline.supermercadosdia.com.ar/" target="_blank" class="flex items-center justify-between p-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100/70 transition">
+          <a href="https://diaonline.supermercadosdia.com.ar/" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100/70 transition">
             <div>
               <div class="font-bold text-red-900">Supermercado Día%</div>
               <div class="text-[11px] text-red-700 font-medium">Catálogo Digital Oficial • diaonline.com.ar</div>
             </div>
             <span class="text-xs text-red-600 font-bold">Abrir web ↗</span>
-          </a>
-
-          <a href="https://www.mercadolibre.com.ar/supermercado" target="_blank" class="flex items-center justify-between p-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100/70 transition">
-            <div>
-              <div class="font-bold text-amber-900">Mercado Libre (Full Super ⚡)</div>
-              <div class="text-[11px] text-amber-700 font-medium">Envíos Full Directos a Las Flores • mercadolibre.com.ar</div>
-            </div>
-            <span class="text-xs text-amber-600 font-bold">Abrir web ↗</span>
           </a>
         </div>
       </div>
@@ -624,15 +579,11 @@
         <div class="space-y-2.5 text-xs leading-relaxed">
           <div class="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50">
             <strong class="text-emerald-950 font-bold block mb-0.5">🔹 Cuenta DNI (-20% reintegro):</strong>
-            <span>Aplica el reintegro de Banco Provincia sobre comercios físicos de cercanía y supermercados locales (<strong>Golópolis, Actual y Día%</strong>). Mercado Libre no aplica por ser un marketplace online.</span>
+            <span>Aplica el reintegro de Banco Provincia sobre comercios físicos de cercanía y supermercados locales (<strong>Golópolis, Actual y Día%</strong>).</span>
           </div>
           <div class="p-2.5 rounded-xl border border-red-200 bg-red-50/50">
             <strong class="text-red-950 font-bold block mb-0.5">🔹 Club Día% (-15% exclusivo):</strong>
             <span>Aplica el descuento para socios del programa Club Día sobre los productos de <strong>Día%</strong>. Si activás ambas opciones (Club Día + Cuenta DNI), ¡se acumulan! (15% en caja + 20% de reintegro bancario al pagar).</span>
-          </div>
-          <div class="p-2.5 rounded-xl border border-amber-200 bg-amber-50/50">
-            <strong class="text-amber-950 font-bold block mb-0.5">🔹 Meli Full (Online / Envíos):</strong>
-            <span>Activa o desactiva la columna de <strong>Mercado Libre</strong>. Si lo desactivás, la app compara exclusivamente entre los supermercados locales de Las Flores (Golópolis, Actual y Día%).</span>
           </div>
         </div>
       </div>
@@ -680,8 +631,8 @@
       </div>
 
       <div class="text-center py-3 flex flex-col items-center gap-1.5 text-[11px] text-slate-400">
-        <span id="appVersionText" class="cursor-pointer select-none" onclick="handleVersionSecretClicks()">Súper Comparador Las Flores • v1.2.0</span>
-        <button onclick="openAdminModal()" class="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-cyan-300 transition font-medium cursor-pointer py-1 px-2.5 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200">
+        <span id="appVersionText" class="cursor-pointer select-none" onclick="handleVersionSecretClicks()">Súper Comparador Las Flores • v1.3.0</span>
+        <button onclick="openAdminModal()" class="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-cyan-300 transition font-medium cursor-pointer py-1 px-2.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
           </svg>
@@ -694,14 +645,14 @@
 
   <!-- MODAL: GUARDAR LISTA CON NOMBRE -->
   <div id="saveListModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-slate-200">
       <h3 class="text-base font-black text-slate-900 mb-1">Guardar Lista de Compras</h3>
       <p class="text-xs text-slate-500 mb-3">Asigna un nombre a esta lista para recordarla:</p>
       <input
         type="text"
         id="listNameInput"
         placeholder="Ej: Compra mensual, Asado, Limpieza..."
-        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 mb-4"
+        class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 mb-4"
       />
       <div class="flex gap-2">
         <button id="cancelSaveListBtn" class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">
@@ -716,7 +667,7 @@
 
   <!-- MODAL: PIN DE ACCESO ADMINISTRADOR -->
   <div id="adminPinModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="bg-[#0b1e2c] border border-cyan-500/30 w-full max-w-sm rounded-3xl p-6 text-white shadow-2xl animate-in fade-in zoom-in-95">
+    <div class="bg-[#0b1e2c] border border-cyan-500/30 w-full max-w-sm rounded-3xl p-6 text-white shadow-2xl">
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2.5">
           <span class="w-9 h-9 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-lg">
@@ -740,7 +691,7 @@
         <input
           type="password"
           id="adminPinInput"
-          placeholder="PIN (por defecto: 2026)"
+          placeholder="PIN de acceso"
           maxlength="8"
           inputmode="numeric"
           autocomplete="off"
@@ -867,7 +818,7 @@
         <!-- Enlace a consola de GitHub -->
         <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
           <span>Ver ejecución en tiempo real:</span>
-          <a id="adminGhActionsLink" href="https://github.com/gonzapetreigne/super-comparador/actions/workflows/update-catalogs.yml" target="_blank" class="text-cyan-300 hover:text-cyan-200 font-semibold underline inline-flex items-center gap-1">
+          <a id="adminGhActionsLink" href="https://github.com/gonzapetreigne/super-comparador/actions/workflows/update-catalogs.yml" target="_blank" rel="noopener noreferrer" class="text-cyan-300 hover:text-cyan-200 font-semibold underline inline-flex items-center gap-1">
             <span>Abrir GitHub Actions</span> ↗
           </a>
         </div>
@@ -900,6 +851,7 @@
             <a
               href="https://github.com/settings/tokens/new?description=Super+Comparador+Admin&scopes=repo,workflow"
               target="_blank"
+              rel="noopener noreferrer"
               class="text-[11px] text-cyan-400 hover:underline font-bold"
             >
               Generar token en GitHub ↗
@@ -961,15 +913,14 @@
   </nav>
 
   <!-- App Script with cache-busting -->
-  <script src="/app.js?v=2.8.0"></script>
+  <script src="/app.js?v=3.0.0"></script>
   <script>
     // Register PWA service worker with auto-update
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=8')
+        navigator.serviceWorker.register('/sw.js')
           .then(reg => {
             reg.update();
-            console.log('SW registrado y actualizado a v8');
           })
           .catch(err => console.log('Fallo registro SW:', err));
       });

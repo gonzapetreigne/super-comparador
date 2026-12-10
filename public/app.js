@@ -1,5 +1,6 @@
 /**
  * Súper Comparador Las Flores - Frontend Application Logic
+ * Local Supermarkets: Golópolis, Actual, Día%
  */
 
 // Global State
@@ -10,15 +11,15 @@ const state = {
   cartStoreFilter: 'all',
   savedLists: [],
   currentSearchId: 0,
-  meliSearching: false,
   promos: {
     cuentaDni: false,
-    clubDia: false,
-    meliFull: true
+    clubDia: false
   }
 };
 
 // Store Configuration & Visual Metas
+const STORE_KEYS = ['dia', 'actual', 'golopolis'];
+
 const STORE_CONFIG = {
   dia: {
     id: 'dia',
@@ -27,7 +28,7 @@ const STORE_CONFIG = {
     fullName: 'Super Día%',
     emoji: '🔴',
     logo: '/logos/dia.svg',
-    logoClass: 'h-4 object-contain rounded shadow-xs',
+    logoClass: 'h-4 object-contain rounded shadow-sm',
     headerBg: 'bg-gradient-to-r from-red-600 to-rose-700 text-white',
     badgeColor: 'bg-red-600 text-white',
     borderClass: 'border-red-200',
@@ -42,15 +43,15 @@ const STORE_CONFIG = {
     shortName: 'Actual',
     fullName: 'Supermercado Actual',
     emoji: '🟠',
-    logo: '/logos/actual.svg',
-    logoClass: 'h-4 object-contain drop-shadow-xs',
+    logo: '/logos/actual.png',
+    logoClass: 'h-4 w-4 object-contain rounded-full drop-shadow-sm',
     headerBg: 'bg-gradient-to-r from-orange-600 to-amber-600 text-white',
     badgeColor: 'bg-orange-500 text-white',
     borderClass: 'border-orange-200',
     lightBg: 'bg-orange-50/60',
     btnBg: 'bg-orange-600 hover:bg-orange-700 text-white',
     branchInfo: 'Sucursal Las Flores',
-    address: 'Av. San Martín / Rivadavia'
+    address: 'Av. Rivadavia 513'
   },
   golopolis: {
     id: 'golopolis',
@@ -59,7 +60,7 @@ const STORE_CONFIG = {
     fullName: 'Supermercado Golópolis',
     emoji: '🟢',
     logo: '/logos/golopolis.svg',
-    logoClass: 'h-4 object-contain drop-shadow-xs',
+    logoClass: 'h-4 object-contain drop-shadow-sm',
     headerBg: 'bg-gradient-to-r from-lime-700 to-emerald-700 text-white',
     badgeColor: 'bg-lime-600 text-white',
     borderClass: 'border-lime-300',
@@ -67,26 +68,21 @@ const STORE_CONFIG = {
     btnBg: 'bg-lime-600 hover:bg-lime-700 text-white',
     branchInfo: 'Sucursal Las Flores',
     address: 'Sucursal Las Flores'
-  },
-  mercadolibre: {
-    id: 'mercadolibre',
-    name: 'Mercado Libre',
-    shortName: 'MELI Full',
-    fullName: 'Mercado Libre (Full ⚡)',
-    emoji: '🟡',
-    logo: '/logos/mercadolibre.svg',
-    logoClass: 'h-4 w-4 object-contain',
-    headerBg: 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950',
-    badgeColor: 'bg-amber-400 text-slate-950',
-    borderClass: 'border-amber-300',
-    lightBg: 'bg-amber-50/60',
-    btnBg: 'bg-amber-400 hover:bg-amber-500 text-slate-950',
-    branchInfo: 'Envíos a Las Flores',
-    address: 'Compra online / Envío a domicilio'
   }
 };
 
-// Floating Toast Notification
+// HTML escaping helper to prevent broken markup from quotes or special characters in titles/names
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Floating Toast Notification (clears previous timeout cleanly)
+let toastTimeout = null;
 function showToast(message) {
   let toast = document.getElementById('appToast');
   if (!toast) {
@@ -95,10 +91,11 @@ function showToast(message) {
     toast.className = 'fixed bottom-20 left-1/2 transform -translate-x-1/2 z-50 bg-slate-900/95 border border-amber-400/40 text-amber-200 text-xs font-bold px-4 py-2 rounded-full shadow-2xl backdrop-blur-md transition duration-300 opacity-0 pointer-events-none flex items-center gap-2';
     document.body.appendChild(toast);
   }
-  toast.innerHTML = `<span>⚡</span><span>${message}</span>`;
+  toast.innerHTML = `<span>⚡</span><span>${escapeHtml(message)}</span>`;
   toast.classList.remove('opacity-0', 'pointer-events-none');
   toast.classList.add('opacity-100');
-  setTimeout(() => {
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
     toast.classList.remove('opacity-100');
     toast.classList.add('opacity-0', 'pointer-events-none');
   }, 3500);
@@ -108,22 +105,6 @@ function showToast(message) {
 function formatMoney(amount) {
   if (amount === null || amount === undefined || isNaN(amount)) return '-';
   return '$' + Math.round(amount).toLocaleString('es-AR');
-}
-
-// Build canonical search URL for Mercado Libre (opens app on mobile)
-function getMeliSearchUrl(title, brand) {
-  const query = [brand, title].filter(Boolean).join(' ');
-  const clean = query
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(w => w.length > 1 && !['de', 'el', 'la', 'los', 'las', 'un', 'una', 'con', 'sin', 'para', 'por', 'ud', 'unidades', 'grs', 'ml'].includes(w))
-    .slice(0, 5)
-    .join('-');
-  return clean ? `https://listado.mercadolibre.com.ar/${encodeURIComponent(clean)}` : 'https://www.mercadolibre.com.ar/supermercado';
 }
 
 // Calculate effective price taking promos into account
@@ -148,28 +129,11 @@ function getEffectivePrice(storeId, itemPrice) {
 
 // Share the App itself via WhatsApp
 function shareAppWhatsApp() {
-  const shareText = `🛒 *Súper Comparador de Precios - Las Flores*\n\n¡Encontré esta app para comparar precios en tiempo real entre Golópolis, Actual, Día% y Mercado Libre!\n\n👉 https://app-supermercados.vercel.app`;
+  const shareText = `🛒 *Súper Comparador de Precios - Las Flores*\n\n¡Encontré esta app para comparar precios entre Golópolis, Actual y Día%!\n\n👉 https://app-supermercados.vercel.app`;
   const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
   window.open(waUrl, '_blank');
 }
 window.shareAppWhatsApp = shareAppWhatsApp;
-
-// Toggle visibility of Mercado Libre in Stats Bar based on promo switch
-function updateStatsBarVisibility() {
-  const statsGrid = document.getElementById('searchStatsGrid');
-  const meliBox = document.getElementById('statBoxMeli');
-  if (!statsGrid || !meliBox) return;
-
-  if (state.promos.meliFull) {
-    meliBox.classList.remove('hidden');
-    statsGrid.classList.remove('grid-cols-3');
-    statsGrid.classList.add('grid-cols-4');
-  } else {
-    meliBox.classList.add('hidden');
-    statsGrid.classList.remove('grid-cols-4');
-    statsGrid.classList.add('grid-cols-3');
-  }
-}
 
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
@@ -203,21 +167,14 @@ function updatePriceDates(dateStr) {
   if (auditEl) auditEl.textContent = dateStr;
 }
 
-// Get cheapest / best available store for a card or cart item
+// Get cheapest / best available local store for a card or cart item
 function getBestStoreForCard(itemOrCard) {
   if (!itemOrCard || !itemOrCard.prices) return 'dia';
-  const options = [
-    { id: 'dia', price: itemOrCard.prices.dia?.price ? getEffectivePrice('dia', itemOrCard.prices.dia.price) : null },
-    { id: 'actual', price: itemOrCard.prices.actual?.price ? getEffectivePrice('actual', itemOrCard.prices.actual.price) : null },
-    { id: 'golopolis', price: itemOrCard.prices.golopolis?.price ? getEffectivePrice('golopolis', itemOrCard.prices.golopolis.price) : null }
-  ];
-
-  if (state.promos.meliFull && itemOrCard.prices.mercadolibre?.price) {
-    options.push({
-      id: 'mercadolibre',
-      price: getEffectivePrice('mercadolibre', itemOrCard.prices.mercadolibre.price)
-    });
-  }
+  const options = STORE_KEYS.map(id => {
+    const info = itemOrCard.prices[id];
+    const isAvail = info && info.price > 0 && info.available !== false;
+    return { id, price: isAvail ? getEffectivePrice(id, info.price) : null };
+  });
 
   const valid = options.filter(o => o.price !== null && o.price > 0);
   if (valid.length === 0) return 'dia';
@@ -232,7 +189,7 @@ function loadSavedData() {
     if (storedCart) {
       state.cart = JSON.parse(storedCart);
       state.cart.forEach(item => {
-        if (!item.selectedStore) {
+        if (!item.selectedStore || !STORE_CONFIG[item.selectedStore]) {
           item.selectedStore = getBestStoreForCard(item);
         }
         if (typeof item.checked !== 'boolean') {
@@ -250,20 +207,15 @@ function loadSavedData() {
         const parsed = JSON.parse(storedPromos);
         state.promos.cuentaDni = !!parsed.cuentaDni;
         state.promos.clubDia = !!parsed.clubDia;
-        state.promos.meliFull = typeof parsed.meliFull === 'boolean' ? parsed.meliFull : true;
       } catch (e) {}
     } else {
       state.promos.cuentaDni = false;
       state.promos.clubDia = false;
-      state.promos.meliFull = true;
     }
     const dniEl = document.getElementById('toggleDNI');
     if (dniEl) dniEl.checked = state.promos.cuentaDni;
     const diaEl = document.getElementById('toggleClubDia');
     if (diaEl) diaEl.checked = state.promos.clubDia;
-    const meliToggle = document.getElementById('toggleMeliFull');
-    if (meliToggle) meliToggle.checked = state.promos.meliFull;
-    updateStatsBarVisibility();
   } catch (e) {
     console.error('Error cargando datos locales:', e);
   }
@@ -284,7 +236,6 @@ function saveLists() {
 
 function savePromos() {
   localStorage.setItem('super_promos_v1', JSON.stringify(state.promos));
-  updateStatsBarVisibility();
   if (state.currentResults.length > 0) {
     renderCards(state.currentResults);
   }
@@ -359,10 +310,6 @@ function setupEventListeners() {
     state.promos.clubDia = e.target.checked;
     savePromos();
   });
-  document.getElementById('toggleMeliFull').addEventListener('change', (e) => {
-    state.promos.meliFull = e.target.checked;
-    savePromos();
-  });
 
   // Cart actions
   document.getElementById('clearCartBtn').addEventListener('click', () => {
@@ -398,7 +345,7 @@ function setupEventListeners() {
     });
     saveLists();
     saveListModal.classList.add('hidden');
-    alert(`¡Lista "${name}" guardada con éxito!`);
+    showToast(`Lista "${name}" guardada con éxito`);
   });
 
   // WhatsApp Share List
@@ -414,7 +361,7 @@ function setupEventListeners() {
   }
 }
 
-// Perform Live Search
+// Perform Live Search across local supermarkets
 async function performSearch(query) {
   switchTab('search');
   
@@ -434,7 +381,6 @@ async function performSearch(query) {
   statsBar.classList.add('hidden');
 
   const searchId = ++state.currentSearchId;
-  state.meliSearching = true;
 
   try {
     const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
@@ -454,7 +400,6 @@ async function performSearch(query) {
 
     // Update Stats Bar
     statsBar.classList.remove('hidden');
-    updateStatsBarVisibility();
     document.getElementById('totalCardsCount').textContent = data.totalCards;
     document.getElementById('queryLabel').textContent = query;
     document.getElementById('elapsedTimeBadge').textContent = `${(data.elapsedMs / 1000).toFixed(1)}s`;
@@ -465,28 +410,6 @@ async function performSearch(query) {
     document.getElementById('countGolo').textContent = data.counts?.golopolis || 0;
     document.getElementById('countActual').textContent = data.counts?.actual || 0;
     document.getElementById('countDia').textContent = data.counts?.dia || 0;
-
-    const countMeliEl = document.getElementById('countMeli');
-    const meliNotice = document.getElementById('meliCloudNotice');
-    if (meliNotice) meliNotice.classList.add('hidden');
-
-    // Show animated searching status for Mercado Libre in stats bar
-    if (data.meliPending) {
-      countMeliEl.innerHTML = `
-        <span class="inline-flex items-center justify-center gap-1 text-amber-400 font-bold animate-pulse">
-          <svg class="animate-spin h-3 w-3 inline text-amber-400" viewBox="0 0 24 24" fill="none">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
-          <span class="text-[10px]">Buscando...</span>
-        </span>
-      `;
-      // Trigger background fetch for Mercado Libre
-      fetchMeliBackground(query, searchId);
-    } else {
-      state.meliSearching = false;
-      countMeliEl.textContent = data.counts?.mercadolibre || 0;
-    }
 
     if (state.currentResults.length === 0) {
       noResultsState.classList.remove('hidden');
@@ -502,61 +425,6 @@ async function performSearch(query) {
   }
 }
 
-async function fetchMeliBackground(query, searchId) {
-  try {
-    const res = await fetch(`/api/search/meli?q=${encodeURIComponent(query)}`);
-    if (state.currentSearchId !== searchId) return;
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    if (state.currentSearchId !== searchId) return;
-
-    state.meliSearching = false;
-    const countMeliEl = document.getElementById('countMeli');
-    const meliNotice = document.getElementById('meliCloudNotice');
-
-    const meliCount = data.counts?.mercadolibre || 0;
-    const isBlocked = data.stores?.mercadolibre?.blockedByBot === true;
-
-    if (isBlocked || meliCount === 0) {
-      countMeliEl.innerHTML = '<span class="text-amber-500 font-bold" title="No disponible en la nube">0 ⚠️</span>';
-      if (meliNotice) {
-        meliNotice.classList.remove('hidden');
-        const meliDirectLink = document.getElementById('meliDirectLink');
-        if (meliDirectLink) {
-          meliDirectLink.href = `https://listado.mercadolibre.com.ar/alimentos-bebidas/${encodeURIComponent(query)}_Envio_Full`;
-        }
-      }
-      if (state.activeTab === 'search') {
-        renderCards(state.currentResults);
-      }
-    } else {
-      countMeliEl.textContent = meliCount;
-      if (meliNotice) meliNotice.classList.add('hidden');
-
-      state.currentResults = data.cards || [];
-      document.getElementById('totalCardsCount').textContent = data.totalCards;
-      if (data.lastUpdatedDate) {
-        updatePriceDates(data.lastUpdatedDate);
-      }
-
-      if (state.activeTab === 'search') {
-        renderCards(state.currentResults);
-      }
-      showToast(`${meliCount} productos de Mercado Libre Full actualizados`);
-    }
-  } catch (e) {
-    if (state.currentSearchId !== searchId) return;
-    state.meliSearching = false;
-    const countMeliEl = document.getElementById('countMeli');
-    if (countMeliEl) countMeliEl.innerHTML = '<span class="text-amber-500 font-bold">0 ⚠️</span>';
-    const meliNotice = document.getElementById('meliCloudNotice');
-    if (meliNotice) meliNotice.classList.remove('hidden');
-    if (state.activeTab === 'search') {
-      renderCards(state.currentResults);
-    }
-  }
-}
-
 // Render a compact horizontal store card (used on the left in the 3-store layout)
 function renderHorizontalPill(store, card) {
   if (!store) {
@@ -566,6 +434,7 @@ function renderHorizontalPill(store, card) {
   const theme = store.theme;
   const isAvailable = p && p.price > 0 && p.available !== false;
   const effPrice = isAvailable ? getEffectivePrice(store.id, p.price) : 0;
+  const safeCardId = escapeHtml(card.id);
 
   if (!isAvailable) {
     return `
@@ -584,30 +453,27 @@ function renderHorizontalPill(store, card) {
     `;
   }
 
-  let addBtn = '';
-  if (store.id === 'dia') {
-    addBtn = `
-      <button onclick="addToCart('${card.id}', 'dia')" class="py-1 px-2 rounded-lg text-[10px] font-black transition active:scale-95 bg-red-50 hover:bg-red-100 text-red-900 border border-red-200 shrink-0" title="Agregar Día% a la canasta">
+  const addBtn = store.id === 'dia'
+    ? `
+      <button onclick="addToCart('${safeCardId}', 'dia')" class="py-1 px-2 rounded-lg text-[10px] font-black transition active:scale-95 bg-red-50 hover:bg-red-100 text-red-900 border border-red-200 shrink-0" title="Agregar Día% a la canasta">
         + Día%
       </button>
-    `;
-  } else {
-    addBtn = `
-      <button onclick="addToCart('${card.id}', '${store.id}')" class="py-1 px-2 rounded-lg text-[10px] font-black transition active:scale-95 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 shrink-0" title="Agregar ${store.name} a la canasta">
+    `
+    : `
+      <button onclick="addToCart('${safeCardId}', '${store.id}')" class="py-1 px-2 rounded-lg text-[10px] font-black transition active:scale-95 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 shrink-0" title="Agregar ${store.name} a la canasta">
         + ${store.shortName || store.name}
       </button>
     `;
-  }
 
   return `
-    <div class="p-2 sm:p-2.5 rounded-xl border ${theme.border} ${theme.bg} flex flex-col justify-between flex-1 transition hover:shadow-xs">
+    <div class="p-2 sm:p-2.5 rounded-xl border ${theme.border} ${theme.bg} flex flex-col justify-between flex-1 transition hover:shadow-sm">
       <!-- Header: Logo, Nombre y Branch -->
       <div class="flex items-center justify-between gap-1 mb-1">
         <div class="flex items-center gap-1.5 min-w-0">
-          <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} shrink-0 drop-shadow-xs" onerror="this.style.display='none'" />
+          <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} shrink-0 drop-shadow-sm" onerror="this.style.display='none'" />
           <span class="text-[10px] sm:text-[11px] font-black ${theme.nameColor} truncate">${store.name}</span>
         </div>
-        <span class="text-[9px] ${theme.subColor} truncate shrink-0">${p.unitPriceText || store.branch}</span>
+        <span class="text-[9px] ${theme.subColor} truncate shrink-0">${escapeHtml(p.unitPriceText || store.branch)}</span>
       </div>
 
       <!-- Precio y Botón Agregar -->
@@ -637,16 +503,17 @@ function renderWinnerVerticalPill(store, card, hasCompetition) {
   const p = store.data;
   const isAvailable = p && p.price > 0 && p.available !== false;
   const effPrice = isAvailable ? getEffectivePrice(store.id, p.price) : 0;
+  const safeCardId = escapeHtml(card.id);
 
   let actionBtnHtml = '';
   if (store.id === 'dia') {
     actionBtnHtml = `
       <div class="mt-2 space-y-1">
-        <button onclick="addToCart('${card.id}', 'dia')" class="w-full py-1.5 px-2 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs">
+        <button onclick="addToCart('${safeCardId}', 'dia')" class="w-full py-1.5 px-2 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
           <span>+</span><span>Día%</span>
         </button>
         ${p?.url ? `
-          <a href="${p.url}" target="_blank" rel="noopener noreferrer" class="w-full py-0.5 px-1 text-red-700 hover:underline font-bold text-[9px] transition flex items-center justify-center gap-0.5 text-center">
+          <a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="w-full py-0.5 px-1 text-red-700 hover:underline font-bold text-[9px] transition flex items-center justify-center gap-0.5 text-center">
             <span>Día Online</span>
             <svg class="w-2.5 h-2.5 text-red-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline></svg>
           </a>
@@ -656,7 +523,7 @@ function renderWinnerVerticalPill(store, card, hasCompetition) {
   } else {
     actionBtnHtml = `
       <div class="mt-2">
-        <button onclick="addToCart('${card.id}', '${store.id}')" class="w-full py-1.5 px-2 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs">
+        <button onclick="addToCart('${safeCardId}', '${store.id}')" class="w-full py-1.5 px-2 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
           <span>+</span><span>${store.name}</span>
         </button>
       </div>
@@ -664,17 +531,17 @@ function renderWinnerVerticalPill(store, card, hasCompetition) {
   }
 
   return `
-    <div class="p-2.5 sm:p-3 rounded-xl border-2 border-emerald-500 bg-gradient-to-b from-emerald-50/95 via-emerald-50/70 to-emerald-50/40 shadow-sm ring-1 ring-emerald-500/30 flex flex-col justify-between h-full transition hover:shadow-xs">
+    <div class="p-2.5 sm:p-3 rounded-xl border-2 border-emerald-500 bg-gradient-to-b from-emerald-50/95 via-emerald-50/70 to-emerald-50/40 shadow-sm ring-1 ring-emerald-500/30 flex flex-col justify-between h-full transition hover:shadow-md">
       <!-- Top: Nombre, Logo y Badge MEJOR -->
       <div>
         <div class="flex items-center justify-between gap-1 mb-1">
           <span class="text-[11px] sm:text-xs font-black text-emerald-950 truncate">${store.name}</span>
           <div class="flex items-center gap-1 shrink-0">
-            ${hasCompetition ? '<span class="text-[8px] sm:text-[9px] bg-emerald-600 text-white font-black px-1.5 py-0.5 rounded-full uppercase tracking-tight shadow-xs">MEJOR</span>' : ''}
-            <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} drop-shadow-xs" onerror="this.style.display='none'" />
+            ${hasCompetition ? '<span class="text-[8px] sm:text-[9px] bg-emerald-600 text-white font-black px-1.5 py-0.5 rounded-full uppercase tracking-tight shadow-sm">MEJOR</span>' : ''}
+            <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} drop-shadow-sm" onerror="this.style.display='none'" />
           </div>
         </div>
-        <span class="text-[9px] text-emerald-900/70 font-semibold block truncate">${p?.unitPriceText || store.branch}</span>
+        <span class="text-[9px] text-emerald-900/70 font-semibold block truncate">${escapeHtml(p?.unitPriceText || store.branch)}</span>
       </div>
 
       <!-- Center: Big Price -->
@@ -699,7 +566,7 @@ function renderWinnerVerticalPill(store, card, hasCompetition) {
   `;
 }
 
-// Render Comparison Cards
+// Render Comparison Cards (3 local supermarkets layout)
 function renderCards(cards) {
   const container = document.getElementById('resultsContainer');
   const noResultsState = document.getElementById('noResultsState');
@@ -709,7 +576,6 @@ function renderCards(cards) {
   let visibleCount = 0;
 
   cards.forEach(card => {
-    // Determine active stores based on settings (e.g. Meli Full toggle)
     const stores = [
       {
         id: 'golopolis',
@@ -736,7 +602,7 @@ function renderCards(cards) {
         shortName: 'Actual',
         branch: 'Las Flores',
         logo: '/logos/actual.png',
-        logoClass: 'h-3.5 w-3.5 object-contain rounded-full shadow-xs',
+        logoClass: 'h-3.5 w-3.5 object-contain rounded-full shadow-sm',
         theme: {
           border: 'border-orange-200/90 hover:border-orange-300',
           bg: 'bg-gradient-to-b from-orange-50/70 to-amber-50/30',
@@ -755,7 +621,7 @@ function renderCards(cards) {
         shortName: 'Día%',
         branch: 'Online',
         logo: '/logos/dia.svg',
-        logoClass: 'h-3.5 object-contain rounded shadow-xs',
+        logoClass: 'h-3.5 object-contain rounded shadow-sm',
         theme: {
           border: 'border-red-200/90 hover:border-red-300',
           bg: 'bg-gradient-to-b from-red-50/70 to-rose-50/30',
@@ -770,28 +636,6 @@ function renderCards(cards) {
       }
     ];
 
-    if (state.promos.meliFull) {
-      stores.push({
-        id: 'mercadolibre',
-        name: 'Mercado Libre',
-        shortName: 'MELI',
-        branch: 'Full ⚡',
-        logo: '/logos/mercadolibre.svg',
-        logoClass: 'h-4 w-4 object-contain',
-        theme: {
-          border: 'border-amber-200/90 hover:border-amber-300',
-          bg: 'bg-gradient-to-b from-amber-50/70 to-yellow-50/30',
-          nameColor: 'text-amber-950',
-          priceColor: 'text-slate-900',
-          subColor: 'text-amber-900/60',
-          unavailBorder: 'border-dashed border-amber-200/70',
-          unavailBg: 'bg-amber-50/25',
-          unavailText: 'text-amber-900/70'
-        },
-        data: card.prices.mercadolibre
-      });
-    }
-
     // Recalculate cheapest with current promo rules
     const availableStores = stores
       .filter(s => s.data && s.data.price > 0 && s.data.available !== false)
@@ -801,154 +645,51 @@ function renderCards(cards) {
       }))
       .sort((a, b) => a.effectivePrice - b.effectivePrice);
 
-    // If no store has this product available, do NOT display the card at all
     if (availableStores.length === 0) {
       return;
     }
 
     visibleCount++;
 
-    const cheapest = availableStores.length > 0 ? availableStores[0] : null;
+    const cheapest = availableStores[0];
     const highest = availableStores.length > 1 ? availableStores[availableStores.length - 1] : null;
     const savingPercent = (cheapest && highest && highest.effectivePrice > cheapest.effectivePrice)
       ? Math.round(((highest.effectivePrice - cheapest.effectivePrice) / highest.effectivePrice) * 100)
       : null;
 
-    // Check if card is in cart
     const inCartItem = state.cart.find(c => c.id === card.id);
     const cartQty = inCartItem ? inCartItem.quantity : 0;
 
     const cardEl = document.createElement('div');
     cardEl.className = 'bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-sm transition hover:shadow-md';
 
-    // Store comparison pills HTML
-    const storePillsHtml = stores.map(store => {
-      const p = store.data;
-      const theme = store.theme;
+    // 3-store layout: 2 horizontal pills on the left, 1 vertical winner card on the right
+    const winnerStore = stores.find(s => s.id === cheapest.id) || stores[0];
+    const otherStores = stores.filter(s => s.id !== winnerStore.id);
 
-      if (!p || p.price <= 0 || p.available === false) {
-        if (store.id === 'mercadolibre' && state.meliSearching) {
-          return `
-            <div class="p-2 sm:p-2.5 rounded-xl border border-dashed border-amber-400/60 bg-amber-500/10 flex flex-col justify-between text-center animate-pulse">
-              <div class="flex items-center justify-between gap-1 mb-1">
-                <span class="text-[10px] sm:text-[11px] font-extrabold text-amber-900 truncate">${store.name}</span>
-                <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} opacity-80" onerror="this.style.display='none'" />
-              </div>
-              <span class="text-[11px] text-amber-600 my-1 font-semibold flex items-center justify-center gap-1">
-                <svg class="animate-spin h-3 w-3 inline text-amber-500" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                Buscando...
-              </span>
-              <span class="text-[9px] text-amber-600/70">Full ⚡</span>
-            </div>
-          `;
-        }
+    otherStores.sort((a, b) => {
+      const aAvail = a.data && a.data.price > 0 && a.data.available !== false;
+      const bAvail = b.data && b.data.price > 0 && b.data.available !== false;
+      if (!aAvail && bAvail) return 1;
+      if (aAvail && !bAvail) return -1;
+      if (!aAvail && !bAvail) return 0;
+      return getEffectivePrice(a.id, a.data.price) - getEffectivePrice(b.id, b.data.price);
+    });
 
-        if (store.id === 'mercadolibre') {
-          const searchUrl = getMeliSearchUrl(card.title, card.brand);
-          return `
-            <div class="p-2 sm:p-2.5 rounded-xl border border-dashed border-amber-300/90 bg-amber-50/50 flex flex-col justify-between text-center transition">
-              <div class="flex items-center justify-between gap-1 mb-1">
-                <span class="text-[10px] sm:text-[11px] font-bold text-amber-950 truncate">${store.name}</span>
-                <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} opacity-80" onerror="this.style.display='none'" />
-              </div>
-              <div class="my-1">
-                <span class="text-[10px] text-slate-400 font-medium block">Sin catálogo local</span>
-                <span class="text-[9px] text-amber-900/70 font-medium block">Otros vendedores en app</span>
-              </div>
-              <a href="${searchUrl}" target="_blank" rel="noopener noreferrer" class="mt-1.5 w-full py-1 px-1.5 bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-950 font-black text-[10px] rounded-lg border border-amber-300 transition flex items-center justify-center gap-1 text-center" title="Buscar vendedores para este producto en la app de Mercado Libre">
-                <span>Ver en MELI</span>
-                <svg class="w-3 h-3 text-amber-900 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-              </a>
-            </div>
-          `;
-        }
-
-        return `
-          <div class="p-2 sm:p-2.5 rounded-xl border ${theme.unavailBorder} ${theme.unavailBg} flex flex-col justify-between opacity-75 text-center transition">
-            <div class="flex items-center justify-between gap-1 mb-1">
-              <span class="text-[10px] sm:text-[11px] font-bold ${theme.unavailText} truncate">${store.name}</span>
-              <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} opacity-60" onerror="this.style.display='none'" />
-            </div>
-            <span class="text-[11px] sm:text-xs text-slate-400 my-1 font-medium">No disponible</span>
-            <span class="text-[9px] text-slate-400/60">${store.id === 'dia' ? 'Online' : 'Sucursal local'}</span>
-          </div>
-        `;
-      }
-
-      const effPrice = getEffectivePrice(store.id, p.price);
-      const isWinner = cheapest && cheapest.id === store.id && availableStores.length > 1;
-
-      let actionBtnHtml = '';
-      if (store.id === 'mercadolibre') {
-        const meliUrl = p.url || getMeliSearchUrl(card.title, card.brand);
-        actionBtnHtml = `
-          <div class="mt-2 space-y-1">
-            <button onclick="addToCart('${card.id}', 'mercadolibre')" class="w-full py-1 px-1 rounded-lg text-[10px] font-black transition active:scale-95 flex items-center justify-center gap-1 ${isWinner ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs' : 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300'}">
-              <span>+</span><span>MELI</span>
-            </button>
-            <a href="${meliUrl}" target="_blank" rel="noopener noreferrer" class="w-full py-0.5 px-1 bg-amber-400 hover:bg-amber-500 active:scale-95 text-slate-950 font-bold text-[9px] rounded shadow-2xs transition flex items-center justify-center gap-1 text-center" title="Abrir en Mercado Libre">
-              <span>Ver en App</span>
-              <svg class="w-2.5 h-2.5 text-slate-950 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </a>
-          </div>
-        `;
-      } else if (store.id === 'dia') {
-        actionBtnHtml = `
-          <div class="mt-2 space-y-1">
-            <button onclick="addToCart('${card.id}', 'dia')" class="w-full py-1 px-1 rounded-lg text-[10px] font-black transition active:scale-95 flex items-center justify-center gap-1 ${isWinner ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs' : 'bg-red-50 hover:bg-red-100 text-red-900 border border-red-200'}">
-              <span>+</span><span>Día%</span>
-            </button>
-            ${p.url ? `
-              <a href="${p.url}" target="_blank" rel="noopener noreferrer" class="w-full py-0.5 px-1 text-red-700 hover:underline font-bold text-[9px] transition flex items-center justify-center gap-0.5 text-center">
-                <span>Día Online</span>
-                <svg class="w-2 h-2 text-red-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline></svg>
-              </a>
-            ` : ''}
-          </div>
-        `;
-      } else {
-        actionBtnHtml = `
-          <div class="mt-2">
-            <button onclick="addToCart('${card.id}', '${store.id}')" class="w-full py-1 px-1 rounded-lg text-[10px] font-black transition active:scale-95 flex items-center justify-center gap-1 ${isWinner ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'}">
-              <span>+</span><span>${store.name}</span>
-            </button>
-          </div>
-        `;
-      }
-
-      return `
-        <div class="p-2 sm:p-2.5 rounded-xl border ${isWinner ? 'border-2 border-emerald-500 bg-gradient-to-b from-emerald-50/90 to-emerald-50/40 shadow-sm ring-1 ring-emerald-500/30' : `border ${theme.border} ${theme.bg}`} flex flex-col justify-between transition hover:shadow-xs">
-          <!-- Header: Nombre y Logo en la esquina superior derecha -->
-          <div class="flex items-center justify-between gap-1 mb-1">
-            <span class="text-[10px] sm:text-[11px] font-black truncate ${isWinner ? 'text-emerald-950' : theme.nameColor}">${store.name}</span>
-            <div class="flex items-center gap-1 shrink-0">
-              ${isWinner ? '<span class="text-[8px] bg-emerald-600 text-white font-black px-1.5 py-0.5 rounded-full uppercase tracking-tight shadow-xs">MEJOR</span>' : ''}
-              <img src="${store.logo}" alt="${store.name}" class="${store.logoClass} drop-shadow-xs" onerror="this.style.display='none'" />
-            </div>
-          </div>
-          
-          <div class="my-1">
-            <div class="text-sm sm:text-base font-black ${isWinner ? 'text-emerald-700 font-black' : theme.priceColor}">
-              ${formatMoney(effPrice)}
-            </div>
-            ${p.originalPrice && p.originalPrice > p.price ? `
-              <div class="text-[10px] text-slate-400 line-through">${formatMoney(p.originalPrice)}</div>
-            ` : (effPrice < p.price ? `
-              <div class="flex items-center gap-1">
-                <span class="text-[10px] text-slate-400 line-through">${formatMoney(p.price)}</span>
-                <span class="text-[9px] font-black text-emerald-600 bg-emerald-50 px-1 rounded">-${Math.round((1 - effPrice / p.price) * 100)}%</span>
-              </div>
-            ` : '')}
-          </div>
-
-          <div class="text-[10px] ${isWinner ? 'text-emerald-900/70 font-semibold' : theme.subColor} truncate">
-            ${p.unitPriceText || store.branch}
-          </div>
-
-          ${actionBtnHtml}
+    const comparisonGridHtml = `
+      <div class="grid grid-cols-2 gap-2 mt-3 items-stretch">
+        <!-- Columna izquierda: 2 rectángulos horizontales -->
+        <div class="flex flex-col gap-2 justify-between">
+          ${renderHorizontalPill(otherStores[0], card)}
+          ${renderHorizontalPill(otherStores[1], card)}
         </div>
-      `;
-    }).join('');
+
+        <!-- Columna derecha: 1 rectángulo vertical con el MEJOR precio -->
+        <div class="h-full">
+          ${renderWinnerVerticalPill(winnerStore, card, availableStores.length > 1)}
+        </div>
+      </div>
+    `;
 
     // Cheaper alternatives HTML
     let alternativesHtml = '';
@@ -961,7 +702,7 @@ function renderCards(cards) {
           <div class="space-y-1">
             ${card.cheaperAlternatives.map(alt => `
               <div class="text-[11px] bg-amber-50/80 border border-amber-200/70 rounded-lg px-2 py-1 flex items-center justify-between">
-                <span class="text-slate-700 font-medium truncate mr-2">${alt.title}</span>
+                <span class="text-slate-700 font-medium truncate mr-2">${escapeHtml(alt.title)}</span>
                 <span class="text-emerald-700 font-bold shrink-0">${formatMoney(alt.minPrice)} (ahorras ${formatMoney(alt.savingAmount)})</span>
               </div>
             `).join('')}
@@ -970,54 +711,17 @@ function renderCards(cards) {
       `;
     }
 
-    let comparisonGridHtml = '';
-
-    if (state.promos.meliFull) {
-      // FORMATO ANTERIOR: 4 cuadrículas comparativas (Golópolis, Actual, Día%, Mercado Libre)
-      comparisonGridHtml = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-          ${storePillsHtml}
-        </div>
-      `;
-    } else {
-      // FORMATO NUEVO SIN MERCADO LIBRE:
-      // 2 rectángulos horizontales a la izquierda (supermercados con mayor precio)
-      // 1 rectángulo vertical a la derecha (supermercado con el MEJOR precio)
-      const winnerStore = (cheapest && stores.find(s => s.id === cheapest.id)) || stores[0];
-      const otherStores = stores.filter(s => s.id !== winnerStore.id);
-
-      // Ordenar los 2 restantes: el de menor precio arriba, el de mayor precio (o no disponible) abajo
-      otherStores.sort((a, b) => {
-        const aAvail = a.data && a.data.price > 0 && a.data.available !== false;
-        const bAvail = b.data && b.data.price > 0 && b.data.available !== false;
-        if (!aAvail && bAvail) return 1;
-        if (aAvail && !bAvail) return -1;
-        if (!aAvail && !bAvail) return 0;
-        return getEffectivePrice(a.id, a.data.price) - getEffectivePrice(b.id, b.data.price);
-      });
-
-      comparisonGridHtml = `
-        <div class="grid grid-cols-2 gap-2 mt-3 items-stretch">
-          <!-- Columna izquierda: 2 rectángulos horizontales con mayor precio -->
-          <div class="flex flex-col gap-2 justify-between">
-            ${renderHorizontalPill(otherStores[0], card)}
-            ${renderHorizontalPill(otherStores[1], card)}
-          </div>
-
-          <!-- Columna derecha: 1 rectángulo vertical con el MEJOR precio -->
-          <div class="h-full">
-            ${renderWinnerVerticalPill(winnerStore, card, availableStores.length > 1)}
-          </div>
-        </div>
-      `;
-    }
+    const safeTitle = escapeHtml(card.title);
+    const safeBrand = escapeHtml(card.brand);
+    const safeCardId = escapeHtml(card.id);
+    const safeImage = escapeHtml(card.image);
 
     cardEl.innerHTML = `
       <div class="flex gap-3">
         <!-- Thumbnail -->
         <div class="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 rounded-xl overflow-hidden shrink-0 border border-slate-200/60 flex items-center justify-center">
           ${card.image ? `
-            <img src="${card.image}" alt="${card.title}" class="w-full h-full object-contain p-1" onerror="this.src='/icon.svg'"/>
+            <img src="${safeImage}" alt="${safeTitle}" class="w-full h-full object-contain p-1" loading="lazy" onerror="this.src='/icon.svg'"/>
           ` : `
             <span class="text-2xl">📦</span>
           `}
@@ -1026,44 +730,31 @@ function renderCards(cards) {
         <!-- Title and Badges -->
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
-            ${card.brand ? `<span class="bg-slate-100 text-slate-700 font-bold text-[10px] px-2 py-0.5 rounded-md uppercase">${card.brand}</span>` : ''}
+            ${card.brand ? `<span class="bg-slate-100 text-slate-700 font-bold text-[10px] px-2 py-0.5 rounded-md uppercase">${safeBrand}</span>` : ''}
             ${savingPercent && savingPercent > 0 ? `
               <span class="bg-emerald-100 text-emerald-800 font-extrabold text-[10px] px-2 py-0.5 rounded-md flex items-center gap-0.5">
                 <span>🔥</span> Ahorro del ${savingPercent}%
               </span>
             ` : ''}
-            ${card.quantityInfo ? `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-black text-[10px] px-2 py-0.5 rounded-md shadow-2xs tracking-wide">⚖️ ${card.quantityInfo}</span>` : ''}
+            ${card.quantityInfo ? `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-black text-[10px] px-2 py-0.5 rounded-md shadow-sm tracking-wide">⚖️ ${escapeHtml(card.quantityInfo)}</span>` : ''}
           </div>
-          <h3 class="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2">${card.title}</h3>
+          <h3 class="text-xs sm:text-sm font-bold text-slate-900 leading-snug line-clamp-2">${safeTitle}</h3>
         </div>
       </div>
 
-      <!-- Grid de tiendas (4 cuadrículas o 2 horizontales + 1 vertical) -->
+      <!-- Grid de 3 tiendas (2 horizontales + 1 vertical) -->
       ${comparisonGridHtml}
 
       <!-- Alternativas -->
       ${alternativesHtml}
 
-      <!-- Botón Agregar a Canasta y Link a MELI -->
+      <!-- Botón Agregar a Canasta -->
       <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
         <div class="text-xs text-slate-500 font-medium">
           ${cheapest ? `Mejor opción: <strong class="text-slate-800">${cheapest.name}</strong>` : ''}
         </div>
 
         <div class="flex items-center gap-2">
-          <!-- Botón directo para abrir en la App de Mercado Libre / Ver más vendedores -->
-          ${state.promos.meliFull ? `
-            <a href="${card.prices.mercadolibre?.url || getMeliSearchUrl(card.title, card.brand)}"
-               target="_blank"
-               rel="noopener noreferrer"
-               class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 hover:border-amber-400 font-extrabold text-[11px] px-2.5 py-1.5 rounded-xl shadow-2xs transition active:scale-95 flex items-center gap-1.5"
-               title="Abrir en la App de Mercado Libre para ver todos los vendedores y opciones de envío">
-              <img src="/logos/mercadolibre.svg" alt="MELI" class="h-3.5 w-3.5 object-contain" />
-              <span>Ver en MELI</span>
-              <svg class="w-3 h-3 text-amber-800 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-            </a>
-          ` : ''}
-
           ${cartQty > 0 ? `
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-1 rounded-lg flex items-center gap-1">
@@ -1071,13 +762,13 @@ function renderCards(cards) {
                 <span>${inCartItem?.selectedStore && STORE_CONFIG[inCartItem.selectedStore] ? STORE_CONFIG[inCartItem.selectedStore].name : 'Canasta'}</span>
               </span>
               <div class="flex items-center gap-1 bg-brand-50 border border-brand-200 rounded-xl px-2 py-1">
-                <button onclick="changeCartItemQty('${card.id}', -1)" class="w-6 h-6 rounded-lg bg-white border border-brand-300 text-brand-700 font-black text-xs hover:bg-brand-100 transition active:scale-95">-</button>
+                <button onclick="changeCartItemQty('${safeCardId}', -1)" class="w-6 h-6 rounded-lg bg-white border border-brand-300 text-brand-700 font-black text-xs hover:bg-brand-100 transition active:scale-95">-</button>
                 <span class="text-xs font-black text-brand-900 px-1.5">${cartQty}</span>
-                <button onclick="changeCartItemQty('${card.id}', 1)" class="w-6 h-6 rounded-lg bg-white border border-brand-300 text-brand-700 font-black text-xs hover:bg-brand-100 transition active:scale-95">+</button>
+                <button onclick="changeCartItemQty('${safeCardId}', 1)" class="w-6 h-6 rounded-lg bg-white border border-brand-300 text-brand-700 font-black text-xs hover:bg-brand-100 transition active:scale-95">+</button>
               </div>
             </div>
           ` : `
-            <button onclick="addToCart('${card.id}')" class="bg-slate-900 hover:bg-brand-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-sm transition active:scale-95 flex items-center gap-1.5">
+            <button onclick="addToCart('${safeCardId}')" class="bg-slate-900 hover:bg-brand-600 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-sm transition active:scale-95 flex items-center gap-1.5">
               <span>+</span>
               <span>Agregar a canasta (${cheapest ? cheapest.name : 'Mejor súper'})</span>
             </button>
@@ -1105,12 +796,12 @@ function addToCart(cardId, preferredStore = null) {
   const card = state.currentResults.find(c => c.id === cardId);
   if (!card) return;
 
-  const targetStore = preferredStore || getBestStoreForCard(card);
+  const targetStore = (preferredStore && STORE_CONFIG[preferredStore]) ? preferredStore : getBestStoreForCard(card);
   const existing = state.cart.find(c => c.id === cardId);
 
   if (existing) {
     existing.quantity += 1;
-    if (preferredStore) {
+    if (preferredStore && STORE_CONFIG[preferredStore]) {
       existing.selectedStore = preferredStore;
     }
   } else {
@@ -1143,22 +834,18 @@ function changeCartItemQty(cardId, delta) {
   }
 
   saveCart();
-  if (state.currentResults.length > 0) {
+  if (state.currentResults.length > 0 && state.activeTab === 'search') {
     renderCards(state.currentResults);
-  }
-  if (state.activeTab === 'cart') {
-    renderCart();
   }
 }
 
 // Change Assigned Store for a Cart Item
 function changeCartItemStore(cardId, newStore) {
   const item = state.cart.find(c => c.id === cardId);
-  if (!item) return;
+  if (!item || !STORE_CONFIG[newStore]) return;
 
   item.selectedStore = newStore;
   saveCart();
-  renderCart();
   const storeMeta = STORE_CONFIG[newStore];
   showToast(`Movido a lista de ${storeMeta ? storeMeta.name : newStore}`);
 }
@@ -1170,7 +857,6 @@ function toggleCartItemCheck(cardId) {
 
   item.checked = !item.checked;
   saveCart();
-  renderCart();
 }
 
 // Toggle All Items for a Specific Store
@@ -1181,7 +867,6 @@ function toggleStoreItemsCheck(storeId) {
   const allChecked = storeItems.every(i => i.checked);
   storeItems.forEach(i => i.checked = !allChecked);
   saveCart();
-  renderCart();
 }
 
 // Copy a Supermarket Checklist to Clipboard
@@ -1253,49 +938,52 @@ function renderCart() {
     badge.textContent = `${totalItemCount} ${totalItemCount === 1 ? 'producto' : 'productos'}`;
   }
 
-  // Store lists calculation
-  const storeKeys = ['dia', 'actual', 'golopolis', 'mercadolibre'];
   const storeGroups = {
     dia: { items: [], total: 0, count: 0 },
     actual: { items: [], total: 0, count: 0 },
-    golopolis: { items: [], total: 0, count: 0 },
-    mercadolibre: { items: [], total: 0, count: 0 }
+    golopolis: { items: [], total: 0, count: 0 }
   };
 
-  // Whole single store calculations (if buying 100% of items at that store)
   let totalGolo = 0, goloCount = 0;
   let totalActual = 0, actualCount = 0;
   let totalDia = 0, diaCount = 0;
-  let totalMeli = 0, meliCount = 0;
 
   let grandTotal = 0;
+  let maxPerItemTotal = 0;
 
   state.cart.forEach(item => {
     const qty = item.quantity;
-    const pGolo = item.prices.golopolis?.price ? getEffectivePrice('golopolis', item.prices.golopolis.price) : null;
-    const pAct = item.prices.actual?.price ? getEffectivePrice('actual', item.prices.actual.price) : null;
-    const pDia = item.prices.dia?.price ? getEffectivePrice('dia', item.prices.dia.price) : null;
-    const pMeli = item.prices.mercadolibre?.price ? getEffectivePrice('mercadolibre', item.prices.mercadolibre.price) : null;
+    const pGolo = (item.prices?.golopolis?.price > 0 && item.prices.golopolis.available !== false)
+      ? getEffectivePrice('golopolis', item.prices.golopolis.price) : null;
+    const pAct = (item.prices?.actual?.price > 0 && item.prices.actual.available !== false)
+      ? getEffectivePrice('actual', item.prices.actual.price) : null;
+    const pDia = (item.prices?.dia?.price > 0 && item.prices.dia.available !== false)
+      ? getEffectivePrice('dia', item.prices.dia.price) : null;
 
     if (pGolo) { totalGolo += pGolo * qty; goloCount++; }
     if (pAct) { totalActual += pAct * qty; actualCount++; }
     if (pDia) { totalDia += pDia * qty; diaCount++; }
-    if (pMeli) { totalMeli += pMeli * qty; meliCount++; }
 
-    // Assign to selected store or best store
-    const assignedStore = (item.selectedStore && storeGroups[item.selectedStore]) 
-      ? item.selectedStore 
+    const assignedStore = (item.selectedStore && storeGroups[item.selectedStore])
+      ? item.selectedStore
       : getBestStoreForCard(item);
 
-    // Calculate effective price for assigned store (or fallback to best available)
-    let unitPrice = item.prices[assignedStore]?.price ? getEffectivePrice(assignedStore, item.prices[assignedStore].price) : null;
+    let unitPrice = item.prices?.[assignedStore]?.price
+      ? getEffectivePrice(assignedStore, item.prices[assignedStore].price)
+      : null;
     if (!unitPrice || unitPrice <= 0) {
       const bestFallback = getBestStoreForCard(item);
-      unitPrice = item.prices[bestFallback]?.price ? getEffectivePrice(bestFallback, item.prices[bestFallback].price) : 0;
+      unitPrice = item.prices?.[bestFallback]?.price
+        ? getEffectivePrice(bestFallback, item.prices[bestFallback].price)
+        : 0;
     }
 
     const subtotal = (unitPrice || 0) * qty;
     grandTotal += subtotal;
+
+    const itemPrices = [pGolo, pAct, pDia].filter(p => p !== null && p > 0);
+    const maxItemPrice = itemPrices.length > 0 ? Math.max(...itemPrices) : (unitPrice || 0);
+    maxPerItemTotal += maxItemPrice * qty;
 
     if (storeGroups[assignedStore]) {
       storeGroups[assignedStore].items.push({
@@ -1321,28 +1009,23 @@ function renderCart() {
   setStoreTotalText('Golo', totalGolo, goloCount);
   setStoreTotalText('Actual', totalActual, actualCount);
   setStoreTotalText('Dia', totalDia, diaCount);
-  setStoreTotalText('Meli', totalMeli, meliCount);
 
   // Split Optimal Hero card
   const optimalTotalEl = document.getElementById('splitOptimalTotal');
   if (optimalTotalEl) optimalTotalEl.textContent = formatMoney(grandTotal);
 
-  const singleTotals = [
+  const fullCoverageTotals = [
     { total: totalGolo, count: goloCount },
     { total: totalActual, count: actualCount },
-    { total: totalDia, count: diaCount },
-    { total: totalMeli, count: meliCount }
+    { total: totalDia, count: diaCount }
   ].filter(t => t.count === totalCartUniqueItems);
 
-  let maxSingle = 0;
-  if (singleTotals.length > 0) {
-    singleTotals.sort((a, b) => a.total - b.total);
-    maxSingle = singleTotals[0].total;
-  } else {
-    const availableSums = [totalGolo, totalActual, totalDia, totalMeli].filter(s => s > 0);
-    maxSingle = availableSums.length > 0 ? Math.max(...availableSums) : grandTotal;
+  let baselineTotal = maxPerItemTotal;
+  if (fullCoverageTotals.length > 0) {
+    fullCoverageTotals.sort((a, b) => a.total - b.total);
+    baselineTotal = fullCoverageTotals[0].total;
   }
-  const savings = Math.max(0, maxSingle - grandTotal);
+  const savings = Math.max(0, baselineTotal - grandTotal);
   const savingsEl = document.getElementById('splitSavingsTotal');
   if (savingsEl) savingsEl.textContent = formatMoney(savings);
 
@@ -1353,16 +1036,14 @@ function renderCart() {
   if (actSumEl) actSumEl.textContent = `${storeGroups.actual.count} items (${formatMoney(storeGroups.actual.total)})`;
   const diaSumEl = document.getElementById('splitDiaSummary');
   if (diaSumEl) diaSumEl.textContent = `${storeGroups.dia.count} items (${formatMoney(storeGroups.dia.total)})`;
-  const meliSumEl = document.getElementById('splitMeliSummary');
-  if (meliSumEl) meliSumEl.textContent = `${storeGroups.mercadolibre.count} items (${formatMoney(storeGroups.mercadolibre.total)})`;
 
-  // Render Filter Buttons (Todos, Día, Actual, Golópolis, MELI)
+  // Render Filter Buttons (Todos, Día, Actual, Golópolis)
   if (filterContainer) {
     filterContainer.innerHTML = '';
 
     const filterOptions = [
       { id: 'all', label: `Todos (${totalItemCount})` },
-      ...storeKeys
+      ...STORE_KEYS
         .filter(key => storeGroups[key].items.length > 0)
         .map(key => ({
           id: key,
@@ -1370,7 +1051,6 @@ function renderCart() {
         }))
     ];
 
-    // If active filter has 0 items, reset to all
     if (state.cartStoreFilter !== 'all' && (!storeGroups[state.cartStoreFilter] || storeGroups[state.cartStoreFilter].items.length === 0)) {
       state.cartStoreFilter = 'all';
     }
@@ -1381,8 +1061,8 @@ function renderCart() {
       const isActive = state.cartStoreFilter === opt.id;
       btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 whitespace-nowrap shrink-0 ${
         isActive 
-          ? 'bg-slate-900 text-white shadow-sm ring-2 ring-slate-800' 
-          : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
+          ? 'bg-cyan-400 text-slate-950 shadow-sm ring-2 ring-cyan-300' 
+          : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-600'
       }`;
       btn.textContent = opt.label;
       btn.onclick = () => setCartStoreFilter(opt.id);
@@ -1394,7 +1074,7 @@ function renderCart() {
   if (groupsContainer) {
     groupsContainer.innerHTML = '';
 
-    const storesToRender = storeKeys.filter(key => {
+    const storesToRender = STORE_KEYS.filter(key => {
       if (storeGroups[key].items.length === 0) return false;
       if (state.cartStoreFilter !== 'all' && state.cartStoreFilter !== key) return false;
       return true;
@@ -1470,35 +1150,39 @@ function renderCart() {
         const row = document.createElement('div');
         row.className = `p-3 sm:p-3.5 flex items-center justify-between gap-2.5 sm:gap-3 transition ${item.checked ? 'bg-emerald-50/40 opacity-70' : 'hover:bg-slate-50/50'}`;
 
-        // Options for the store switcher dropdown
-        const storeOptionsHtml = storeKeys.map(sId => {
+        const storeOptionsHtml = STORE_KEYS.map(sId => {
           const sMeta = STORE_CONFIG[sId];
-          const rawP = item.prices[sId]?.price;
-          if (!rawP || rawP <= 0) return '';
+          const rawP = item.prices?.[sId]?.price;
+          if (!rawP || rawP <= 0 || item.prices[sId]?.available === false) return '';
           const effP = getEffectivePrice(sId, rawP);
           const isSelected = sId === storeId;
           return `<option value="${sId}" ${isSelected ? 'selected' : ''}>${sMeta.name}: ${formatMoney(effP)}</option>`;
         }).filter(Boolean).join('');
 
+        const safeItemId = escapeHtml(item.id);
+        const safeItemTitle = escapeHtml(item.title);
+        const safeItemBrand = escapeHtml(item.brand);
+        const safeItemImg = escapeHtml(item.image);
+
         row.innerHTML = `
           <!-- Checkbox + Thumbnail + Details -->
           <div class="flex items-center gap-2.5 min-w-0 flex-1">
-            <button onclick="toggleCartItemCheck('${item.id}')" 
+            <button onclick="toggleCartItemCheck('${safeItemId}')" 
                     type="button"
-                    class="w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition active:scale-90 ${item.checked ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs' : 'border-slate-300 hover:border-emerald-500 bg-white'}" 
+                    class="w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition active:scale-90 ${item.checked ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'border-slate-300 hover:border-emerald-500 bg-white'}" 
                     title="${item.checked ? 'Comprado (click para desmarcar)' : 'Marcar como comprado'}">
               ${item.checked ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>` : ''}
             </button>
 
-            <div class="w-11 h-11 sm:w-12 sm:h-12 bg-white border border-slate-200 rounded-xl overflow-hidden shrink-0 flex items-center justify-center p-0.5 shadow-2xs">
-              ${item.image ? `<img src="${item.image}" alt="" class="w-full h-full object-contain" onerror="this.src='/icon.svg'"/>` : '📦'}
+            <div class="w-11 h-11 sm:w-12 sm:h-12 bg-white border border-slate-200 rounded-xl overflow-hidden shrink-0 flex items-center justify-center p-0.5 shadow-sm">
+              ${item.image ? `<img src="${safeItemImg}" alt="" class="w-full h-full object-contain" onerror="this.src='/icon.svg'"/>` : '📦'}
             </div>
 
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
-                ${item.brand ? `<span class="text-[9px] uppercase font-extrabold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">${item.brand}</span>` : ''}
+                ${item.brand ? `<span class="text-[9px] uppercase font-extrabold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">${safeItemBrand}</span>` : ''}
               </div>
-              <h4 class="text-xs sm:text-sm font-bold text-slate-900 truncate leading-snug mt-0.5 ${item.checked ? 'line-through text-slate-400' : ''}">${item.title}</h4>
+              <h4 class="text-xs sm:text-sm font-bold text-slate-900 truncate leading-snug mt-0.5 ${item.checked ? 'line-through text-slate-400' : ''}">${safeItemTitle}</h4>
               
               <!-- Store Switcher & Subtotal -->
               <div class="flex items-center gap-2 mt-1 flex-wrap">
@@ -1508,7 +1192,7 @@ function renderCart() {
                 <!-- Selector de Supermercado -->
                 <div class="flex items-center gap-1 text-[10px]">
                   <span class="text-slate-400 font-medium">Comprar en:</span>
-                  <select onchange="changeCartItemStore('${item.id}', this.value)" class="bg-white border border-slate-300 text-slate-800 text-[10px] font-bold rounded-md px-1.5 py-0.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-2xs">
+                  <select onchange="changeCartItemStore('${safeItemId}', this.value)" class="bg-white border border-slate-300 text-slate-800 text-[10px] font-bold rounded-md px-1.5 py-0.5 focus:ring-1 focus:ring-emerald-500 cursor-pointer shadow-sm">
                     ${storeOptionsHtml}
                   </select>
                 </div>
@@ -1518,12 +1202,12 @@ function renderCart() {
 
           <!-- Quantity Controls & Delete -->
           <div class="flex items-center gap-1.5 shrink-0">
-            <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 shadow-2xs">
-              <button onclick="changeCartItemQty('${item.id}', -1)" class="w-6 h-6 rounded bg-white text-slate-700 font-black text-xs hover:bg-slate-200 transition active:scale-90">-</button>
+            <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 shadow-sm">
+              <button onclick="changeCartItemQty('${safeItemId}', -1)" class="w-6 h-6 rounded bg-white text-slate-700 font-black text-xs hover:bg-slate-200 transition active:scale-90">-</button>
               <span class="w-6 text-center text-xs font-black text-slate-800">${item.quantity}</span>
-              <button onclick="changeCartItemQty('${item.id}', 1)" class="w-6 h-6 rounded bg-white text-slate-700 font-black text-xs hover:bg-slate-200 transition active:scale-90">+</button>
+              <button onclick="changeCartItemQty('${safeItemId}', 1)" class="w-6 h-6 rounded bg-white text-slate-700 font-black text-xs hover:bg-slate-200 transition active:scale-90">+</button>
             </div>
-            <button onclick="changeCartItemQty('${item.id}', -${item.quantity})" class="text-slate-300 hover:text-red-600 p-1.5 transition active:scale-90" title="Eliminar de la canasta">
+            <button onclick="changeCartItemQty('${safeItemId}', -${item.quantity})" class="text-slate-300 hover:text-red-600 p-1.5 transition active:scale-90" title="Eliminar de la canasta">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
             </button>
           </div>
@@ -1554,10 +1238,9 @@ function shareListWhatsApp() {
   let text = `🛒 *MI LISTA DE COMPRAS - LAS FLORES*\n`;
   text += `📅 Fecha: ${new Date().toLocaleDateString('es-AR')}\n\n`;
 
-  const storeKeys = ['dia', 'actual', 'golopolis', 'mercadolibre'];
   let grandTotal = 0;
 
-  storeKeys.forEach(storeId => {
+  STORE_KEYS.forEach(storeId => {
     const storeMeta = STORE_CONFIG[storeId];
     const storeItems = state.cart.filter(i => (i.selectedStore || getBestStoreForCard(i)) === storeId);
     if (storeItems.length === 0) return;
@@ -1567,13 +1250,12 @@ function shareListWhatsApp() {
     text += `${storeMeta.emoji} *${storeMeta.fullName ? storeMeta.fullName.toUpperCase() : storeMeta.name.toUpperCase()}* (${totalUnits} ${totalUnits === 1 ? 'producto' : 'productos'}):\n`;
 
     storeItems.forEach(item => {
-      const p = item.prices[storeId]?.price ? getEffectivePrice(storeId, item.prices[storeId].price) : null;
+      const p = item.prices?.[storeId]?.price ? getEffectivePrice(storeId, item.prices[storeId].price) : null;
       const sub = p ? p * item.quantity : 0;
       storeSubtotal += sub;
       const checkMark = item.checked ? '✅' : '▫️';
       const priceText = p ? ` - ${formatMoney(sub)} (${formatMoney(p)} c/u)` : '';
-      const meliLink = (storeId === 'mercadolibre' && item.prices.mercadolibre?.url) ? `\n    📲 Comprar en MELI: ${item.prices.mercadolibre.url}` : '';
-      text += `${checkMark} ${item.quantity}x ${item.title}${priceText}${meliLink}\n`;
+      text += `${checkMark} ${item.quantity}x ${item.title}${priceText}\n`;
     });
 
     text += `👉 *Subtotal en ${storeMeta.name}:* ${formatMoney(storeSubtotal)}\n\n`;
@@ -1606,17 +1288,18 @@ function renderSavedLists() {
     listEl.className = 'bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex items-center justify-between gap-3';
     
     const itemCount = list.items.reduce((s, i) => s + i.quantity, 0);
+    const safeListId = escapeHtml(list.id);
 
     listEl.innerHTML = `
       <div>
-        <h3 class="text-sm font-bold text-slate-900">${list.name}</h3>
-        <p class="text-xs text-slate-400 mt-0.5">${list.date} • ${itemCount} ${itemCount === 1 ? 'producto' : 'productos'}</p>
+        <h3 class="text-sm font-bold text-slate-900">${escapeHtml(list.name)}</h3>
+        <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(list.date)} • ${itemCount} ${itemCount === 1 ? 'producto' : 'productos'}</p>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="loadSavedList('${list.id}')" class="bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs px-3 py-1.5 rounded-xl border border-brand-200 transition">
+        <button onclick="loadSavedList('${safeListId}')" class="bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs px-3 py-1.5 rounded-xl border border-brand-200 transition">
           Cargar
         </button>
-        <button onclick="deleteSavedList('${list.id}')" class="text-slate-400 hover:text-red-600 p-1.5">
+        <button onclick="deleteSavedList('${safeListId}')" class="text-slate-400 hover:text-red-600 p-1.5" title="Eliminar lista">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
           </svg>
@@ -1634,7 +1317,9 @@ function loadSavedList(listId) {
   if (confirm(`¿Cargar la lista "${list.name}" a tu canasta actual?`)) {
     state.cart = JSON.parse(JSON.stringify(list.items));
     state.cart.forEach(item => {
-      if (!item.selectedStore) item.selectedStore = getBestStoreForCard(item);
+      if (!item.selectedStore || !STORE_CONFIG[item.selectedStore]) {
+        item.selectedStore = getBestStoreForCard(item);
+      }
       if (typeof item.checked !== 'boolean') item.checked = false;
     });
     saveCart();
@@ -1653,10 +1338,8 @@ function deleteSavedList(listId) {
 function switchTab(tabId) {
   state.activeTab = tabId;
 
-  // Hide all views
   document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
 
-  // Reset tab button styles
   const tabs = ['search', 'cart', 'lists', 'settings'];
   tabs.forEach(t => {
     const btn = document.getElementById(`tabBtn${t.charAt(0).toUpperCase() + t.slice(1)}`);
@@ -1671,13 +1354,11 @@ function switchTab(tabId) {
     }
   });
 
-  // Show target view
   const targetView = document.getElementById(`view${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`);
   if (targetView) {
     targetView.classList.remove('hidden');
   }
 
-  // Trigger sub-renders
   if (tabId === 'cart') {
     renderCart();
   } else if (tabId === 'lists') {
@@ -1694,6 +1375,13 @@ function switchTab(tabId) {
 let secretVersionClickCount = 0;
 let secretVersionClickTimeout = null;
 let workflowPollingInterval = null;
+
+function stopWorkflowPolling() {
+  if (workflowPollingInterval) {
+    clearInterval(workflowPollingInterval);
+    workflowPollingInterval = null;
+  }
+}
 
 function handleVersionSecretClicks() {
   secretVersionClickCount++;
@@ -1783,7 +1471,6 @@ async function showAdminDashboardModal() {
   if (!modal) return;
   modal.classList.remove('hidden');
 
-  // Cargar datos del catálogo
   const dateEl = document.getElementById('adminCatalogDate');
   const countsEl = document.getElementById('adminCatalogCounts');
   const tokenInput = document.getElementById('adminGhTokenInput');
@@ -1799,16 +1486,16 @@ async function showAdminDashboardModal() {
       const data = await res.json();
       if (dateEl) dateEl.textContent = data.formattedDate || 'Reciente';
       if (countsEl && data.totalProducts) {
-        countsEl.textContent = `Actual: ${data.totalProducts.actual?.toLocaleString() || '-'} • Golópolis: ${data.totalProducts.golopolis?.toLocaleString() || '-'} • MELI: ${data.totalProducts.mercadolibre?.toLocaleString() || '-'}`;
+        countsEl.textContent = `Actual: ${data.totalProducts.actual?.toLocaleString() || '-'} • Golópolis: ${data.totalProducts.golopolis?.toLocaleString() || '-'}`;
       }
     }
   } catch (e) {}
 
-  // Verificar si hay una ejecución en curso
   checkExistingWorkflowStatus();
 }
 
 function closeAdminDashboardModal() {
+  stopWorkflowPolling();
   const modal = document.getElementById('adminDashboardModal');
   if (modal) modal.classList.add('hidden');
 }
@@ -1839,6 +1526,14 @@ function saveAdminGhToken() {
   }
 }
 
+function fetchWorkflowStatus(token) {
+  const headers = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return fetch('/api/admin/workflow-status', { headers });
+}
+
 async function triggerCatalogUpdate() {
   const btn = document.getElementById('btnTriggerUpdate');
   const btnText = document.getElementById('btnTriggerUpdateText');
@@ -1852,7 +1547,7 @@ async function triggerCatalogUpdate() {
     const tokenBody = document.getElementById('adminGhTokenConfigBody');
     if (tokenBody) tokenBody.classList.remove('hidden');
     if (errEl) {
-      errEl.innerHTML = 'Falta el Token de GitHub (PAT). Ingresalo abajo para autorizar el inicio en la nube (<a href="https://github.com/settings/tokens/new?description=Super+Comparador+Admin&scopes=repo,workflow" target="_blank" class="underline font-bold text-cyan-300">Crear token aquí</a>).';
+      errEl.innerHTML = 'Falta el Token de GitHub (PAT). Ingresalo abajo para autorizar el inicio en la nube (<a href="https://github.com/settings/tokens/new?description=Super+Comparador+Admin&scopes=repo,workflow" target="_blank" rel="noopener noreferrer" class="underline font-bold text-cyan-300">Crear token aquí</a>).';
       errEl.classList.remove('hidden');
     }
     return;
@@ -1872,7 +1567,7 @@ async function triggerCatalogUpdate() {
     if (res.ok && data.success) {
       showToast('¡Actualización iniciada en GitHub Actions!');
       showProgressSection();
-      startWorkflowPolling();
+      startWorkflowPolling(data.previousRunId || null);
     } else {
       if (errEl) {
         errEl.textContent = data.error || 'No se pudo iniciar la actualización.';
@@ -1929,14 +1624,14 @@ function updateProgressUI(run) {
   }
 
   if (badgeEl) {
-    if (run.status === 'in_progress') {
+    if (run.status === 'in_progress' || run.status === 'queued') {
       badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span><span>En ejecución en la nube...</span>`;
       badgeEl.className = 'inline-flex items-center gap-1.5 text-xs font-bold text-amber-300';
     } else if (run.status === 'completed' && run.conclusion === 'success') {
       badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Completado</span>`;
       badgeEl.className = 'inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300';
     } else if (run.status === 'completed') {
-      badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Finalizado (${run.conclusion})</span>`;
+      badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Finalizado (${escapeHtml(run.conclusion)})</span>`;
       badgeEl.className = 'inline-flex items-center gap-1.5 text-xs font-bold text-rose-300';
     }
   }
@@ -1950,8 +1645,7 @@ async function checkExistingWorkflowStatus() {
   const limitText = document.getElementById('adminDailyLimitNoticeText');
 
   try {
-    const url = `/api/admin/workflow-status${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-    const res = await fetch(url);
+    const res = await fetchWorkflowStatus(token);
     if (!res.ok) return;
     const data = await res.json();
 
@@ -1980,15 +1674,16 @@ async function checkExistingWorkflowStatus() {
       if (data.run.status === 'in_progress' || data.run.status === 'queued') {
         showProgressSection();
         updateProgressUI(data.run);
-        startWorkflowPolling();
+        startWorkflowPolling(null);
       }
     }
   } catch (e) {}
 }
 
-function startWorkflowPolling() {
-  if (workflowPollingInterval) clearInterval(workflowPollingInterval);
+function startWorkflowPolling(ignoreRunId = null) {
+  stopWorkflowPolling();
 
+  let waitingTicks = 0;
   workflowPollingInterval = setInterval(async () => {
     const token = localStorage.getItem('admin_gh_token') || '';
     const btn = document.getElementById('btnTriggerUpdate');
@@ -1996,23 +1691,26 @@ function startWorkflowPolling() {
     const successAlert = document.getElementById('adminSuccessAlert');
 
     try {
-      const url = `/api/admin/workflow-status${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-      const res = await fetch(url);
+      const res = await fetchWorkflowStatus(token);
       if (!res.ok) return;
       const data = await res.json();
 
       if (data.hasRun && data.run) {
+        // Ignore stale previous completed run while GitHub creates the newly dispatched run
+        if (ignoreRunId && data.run.id === ignoreRunId && waitingTicks < 10) {
+          waitingTicks++;
+          return;
+        }
+
         updateProgressUI(data.run);
 
         if (data.run.status === 'completed') {
-          clearInterval(workflowPollingInterval);
-          workflowPollingInterval = null;
+          stopWorkflowPolling();
 
           if (data.run.conclusion === 'success') {
             if (successAlert) successAlert.classList.remove('hidden');
             showToast('🎉 ¡Actualización de catálogos finalizada con éxito!');
 
-            // Activar bloqueo de 1 por día en la UI inmediatamente
             const limitNotice = document.getElementById('adminDailyLimitNotice');
             const limitText = document.getElementById('adminDailyLimitNoticeText');
             if (btn) {
@@ -2041,5 +1739,3 @@ function startWorkflowPolling() {
     }
   }, 3500);
 }
-
-

@@ -4,16 +4,14 @@
   "displayDate": "10/12/2026",
   "totalProducts": {
     "actual": 3146,
-    "golopolis": 5050,
-    "mercadolibre": 5191
+    "golopolis": 5050
   },
   "validation": {
     "status": "PASSED",
     "checkedAt": "2026-12-10T15:31:32.931Z",
     "newProductsAdded": {
       "actual": 0,
-      "golopolis": 3,
-      "mercadolibre": 0
+      "golopolis": 3
     },
     "liveVerification": {
       "actual": "VERIFIED_MATCH",

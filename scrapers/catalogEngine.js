@@ -5,13 +5,16 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const STOP_WORDS = new Set([
+export const STOP_WORDS = new Set([
   'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'con', 'sin', 'en',
   'para', 'por', 'y', 'o', 'al', 'x', 'gr', 'grs', 'g', 'kg', 'ml', 'cc', 'l', 'lt', 'lts'
 ]);
 
 let cachedGolopolis = null;
 let cachedActual = null;
+
+// Pre-normalized index cache keyed by catalog array reference (avoids re-normalizing on every search)
+const catalogIndexCache = new WeakMap();
 
 function resolveDataPath(filename) {
   const possiblePaths = [
@@ -30,13 +33,67 @@ function resolveDataPath(filename) {
   return path.join(process.cwd(), 'data', filename);
 }
 
+export function cleanNorm(str) {
+  return (str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildCatalogIndex(catalog) {
+  const eanMap = new Map();
+  const entries = new Array(catalog.length);
+
+  for (let i = 0; i < catalog.length; i++) {
+    const item = catalog[i];
+    const titleNorm = cleanNorm(item.title);
+    const brandNorm = cleanNorm(item.brand);
+    const catNorm = cleanNorm(item.category);
+
+    const titleTokens = new Set(titleNorm ? titleNorm.split(' ') : []);
+    const brandTokens = new Set(brandNorm ? brandNorm.split(' ') : []);
+    const catTokens = new Set(catNorm ? catNorm.split(' ') : []);
+
+    if (item.ean) {
+      const eanKey = String(item.ean).trim();
+      if (!eanMap.has(eanKey)) eanMap.set(eanKey, []);
+      eanMap.get(eanKey).push(item);
+    }
+
+    entries[i] = {
+      item,
+      titleNorm,
+      brandNorm,
+      catNorm,
+      titleTokens,
+      brandTokens,
+      catTokens
+    };
+  }
+
+  return { entries, eanMap };
+}
+
+function getCatalogIndex(catalog) {
+  let index = catalogIndexCache.get(catalog);
+  if (!index) {
+    index = buildCatalogIndex(catalog);
+    catalogIndexCache.set(catalog, index);
+  }
+  return index;
+}
+
 export function loadGolopolisCatalog() {
   if (cachedGolopolis && cachedGolopolis.length > 0) return cachedGolopolis;
   try {
     const filePath = resolveDataPath('golopolis.json');
     if (fs.existsSync(filePath)) {
       cachedGolopolis = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      console.log(`[Catalog Engine] Golópolis catálogo cargado: ${cachedGolopolis.length} productos.`);
+      getCatalogIndex(cachedGolopolis);
+      console.log(`[Catalog Engine] Golópolis catálogo cargado e indexado: ${cachedGolopolis.length} productos.`);
       return cachedGolopolis;
     }
   } catch (err) {
@@ -51,7 +108,8 @@ export function loadActualCatalog() {
     const filePath = resolveDataPath('actual.json');
     if (fs.existsSync(filePath)) {
       cachedActual = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      console.log(`[Catalog Engine] Actual catálogo cargado: ${cachedActual.length} productos.`);
+      getCatalogIndex(cachedActual);
+      console.log(`[Catalog Engine] Actual catálogo cargado e indexado: ${cachedActual.length} productos.`);
       return cachedActual;
     }
   } catch (err) {
@@ -60,43 +118,18 @@ export function loadActualCatalog() {
   return [];
 }
 
-let cachedMeli = null;
-
-export function loadMeliCatalog() {
-  if (cachedMeli && cachedMeli.length > 0) return cachedMeli;
-  try {
-    const filePath = resolveDataPath('mercadolibre.json');
-    if (fs.existsSync(filePath)) {
-      cachedMeli = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      console.log(`[Catalog Engine] Mercado Libre catálogo cargado: ${cachedMeli.length} productos.`);
-      return cachedMeli;
-    }
-  } catch (err) {
-    console.error('[Catalog Engine] Error cargando data/mercadolibre.json:', err.message);
-  }
-  return [];
-}
-
 export function reloadCatalogs() {
   cachedGolopolis = null;
   cachedActual = null;
-  cachedMeli = null;
   loadGolopolisCatalog();
   loadActualCatalog();
-  loadMeliCatalog();
-}
-
-export function cleanNorm(str) {
-  return (str || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .trim();
 }
 
 export function getWordVariations(w) {
   const set = new Set([w]);
+  if (w.endsWith('ces') && w.length > 4) {
+    set.add(w.slice(0, -3) + 'z'); // e.g. arroces -> arroz, nueces -> nuez
+  }
   if (w.endsWith('es') && w.length > 4) {
     set.add(w.slice(0, -2)); // e.g. atunes -> atun, limones -> limon
     set.add(w.slice(0, -1)); // e.g. aceites -> aceite
@@ -105,6 +138,9 @@ export function getWordVariations(w) {
   } else {
     set.add(w + 's');
     set.add(w + 'es');
+    if (w.endsWith('z') && w.length > 3) {
+      set.add(w.slice(0, -1) + 'ces'); // e.g. arroz -> arroces
+    }
   }
   return Array.from(set);
 }
@@ -114,44 +150,42 @@ export function searchInCatalog(catalog, query, maxResults = 40) {
   const rawClean = cleanNorm(query);
   if (!rawClean) return [];
 
-  const rawWords = rawClean.split(/\s+/).filter(w => w.length > 0);
+  const { entries, eanMap } = getCatalogIndex(catalog);
+
+  // 1. Direct barcode / EAN search (O(1))
+  const trimmed = query.trim();
+  if (/^\d{7,14}$/.test(trimmed)) {
+    const eanMatches = eanMap.get(trimmed);
+    if (eanMatches && eanMatches.length > 0) return eanMatches;
+  }
+
+  const rawWords = rawClean.split(' ').filter(w => w.length > 0);
   const words = rawWords.filter(w => w.length > 1 && !STOP_WORDS.has(w));
   const finalWords = words.length > 0 ? words : rawWords;
   if (finalWords.length === 0) return [];
-
-  // 1. Direct barcode / EAN search
-  const trimmed = query.trim();
-  if (/^\d{7,14}$/.test(trimmed)) {
-    const eanMatches = catalog.filter(p => p.ean && p.ean === trimmed);
-    if (eanMatches.length > 0) return eanMatches;
-  }
 
   const wordGroups = finalWords.map(w => ({
     original: w,
     variations: getWordVariations(w)
   }));
+  const firstWord = wordGroups[0].original;
+  const wordGroupCount = wordGroups.length;
 
   const scored = [];
 
-  for (let i = 0; i < catalog.length; i++) {
-    const item = catalog[i];
-    const titleNorm = cleanNorm(item.title);
-    const brandNorm = cleanNorm(item.brand);
-    const catNorm = cleanNorm(item.category);
-
-    const titleTokens = new Set(titleNorm.split(/\s+/));
-    const brandTokens = new Set(brandNorm.split(/\s+/));
-    const catTokens = new Set(catNorm.split(/\s+/));
+  for (let i = 0; i < entries.length; i++) {
+    const { item, titleNorm, brandNorm, catNorm, titleTokens, brandTokens, catTokens } = entries[i];
 
     let matchedWordCount = 0;
     let score = 0;
 
-    for (const wg of wordGroups) {
+    for (let g = 0; g < wordGroupCount; g++) {
+      const variations = wordGroups[g].variations;
       let wordMatched = false;
 
       // Exact token match in title
-      for (const v of wg.variations) {
-        if (titleTokens.has(v)) {
+      for (let v = 0; v < variations.length; v++) {
+        if (titleTokens.has(variations[v])) {
           score += 35;
           wordMatched = true;
           break;
@@ -160,8 +194,8 @@ export function searchInCatalog(catalog, query, maxResults = 40) {
 
       // Exact token match in brand
       if (!wordMatched) {
-        for (const v of wg.variations) {
-          if (brandTokens.has(v)) {
+        for (let v = 0; v < variations.length; v++) {
+          if (brandTokens.has(variations[v])) {
             score += 25;
             wordMatched = true;
             break;
@@ -171,8 +205,8 @@ export function searchInCatalog(catalog, query, maxResults = 40) {
 
       // Exact token match in category
       if (!wordMatched) {
-        for (const v of wg.variations) {
-          if (catTokens.has(v)) {
+        for (let v = 0; v < variations.length; v++) {
+          if (catTokens.has(variations[v])) {
             score += 20;
             wordMatched = true;
             break;
@@ -182,16 +216,17 @@ export function searchInCatalog(catalog, query, maxResults = 40) {
 
       // Substring match
       if (!wordMatched) {
-        for (const v of wg.variations) {
-          if (titleNorm.includes(v)) {
+        for (let v = 0; v < variations.length; v++) {
+          const term = variations[v];
+          if (titleNorm.includes(term)) {
             score += 15;
             wordMatched = true;
             break;
-          } else if (brandNorm.includes(v)) {
+          } else if (brandNorm.includes(term)) {
             score += 10;
             wordMatched = true;
             break;
-          } else if (catNorm.includes(v)) {
+          } else if (catNorm.includes(term)) {
             score += 8;
             wordMatched = true;
             break;
@@ -212,23 +247,20 @@ export function searchInCatalog(catalog, query, maxResults = 40) {
     }
 
     // All words matched bonus
-    if (matchedWordCount === finalWords.length) {
+    if (matchedWordCount === wordGroupCount) {
       score += 100;
     }
 
     // Title starts with first word
-    if (wordGroups.length > 0) {
-      const firstW = wordGroups[0].original;
-      if (titleNorm.startsWith(firstW)) {
-        score += 25;
-      }
+    if (titleNorm.startsWith(firstWord)) {
+      score += 25;
     }
 
     scored.push({ item, score, matchedWordCount });
   }
 
   // Prioritize candidates that match ALL query words if any exist
-  const allMatched = scored.filter(s => s.matchedWordCount === finalWords.length);
+  const allMatched = scored.filter(s => s.matchedWordCount === wordGroupCount);
   const candidates = allMatched.length > 0 ? allMatched : scored;
 
   candidates.sort((a, b) => b.score - a.score);

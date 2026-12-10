@@ -5,7 +5,6 @@ import { fileURLToPath } from 'url';
 
 import { updateActualCatalog } from './update-actual.js';
 import { updateGolopolisCatalog } from './update-golopolis.js';
-import { crawlMercadoLibreCatalog } from './scrape-meli-full.js';
 import { validateAndAuditCatalogs } from './validate-catalogs.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,17 +20,14 @@ function getFormattedSpanishDate(d = new Date()) {
   return `${d.getDate()} de ${months[d.getMonth()]} de ${d.getFullYear()}`;
 }
 
-export async function runWeeklyUpdatePipeline(options = {}) {
-  const skipMeli = options.skipMeli ?? process.argv.some(arg => /--skip-meli|--no-meli|--sin-meli/i.test(arg));
-
+export async function runWeeklyUpdatePipeline() {
   console.log('====================================================');
-  console.log(`[AUTO-UPDATE PIPELINE] INICIANDO ACTUALIZACIÓN SEMANAL${skipMeli ? ' (SIN MERCADO LIBRE)' : ''}`);
+  console.log(`[AUTO-UPDATE PIPELINE] INICIANDO ACTUALIZACIÓN DE SUPERMERCADOS LOCALES`);
   console.log(`Fecha: ${new Date().toISOString()} (${getFormattedSpanishDate()})`);
   console.log('====================================================\n');
 
   const startTime = Date.now();
 
-  // Leer estado anterior para detectar productos nuevos
   let prevInfo = {};
   if (fs.existsSync(INFO_FILE)) {
     try {
@@ -40,21 +36,10 @@ export async function runWeeklyUpdatePipeline(options = {}) {
   }
   const existingActualCount = prevInfo.totalProducts?.actual || 0;
   const existingGoloCount = prevInfo.totalProducts?.golopolis || 0;
-  let existingMeliCount = prevInfo.totalProducts?.mercadolibre || 0;
-  if (!existingMeliCount) {
-    const meliFile = path.join(DATA_DIR, 'mercadolibre.json');
-    if (fs.existsSync(meliFile)) {
-      try {
-        const meliData = JSON.parse(fs.readFileSync(meliFile, 'utf8'));
-        existingMeliCount = Array.isArray(meliData) ? meliData.length : 0;
-      } catch (e) {}
-    }
-  }
 
   const results = {
     actual: 0,
     golopolis: 0,
-    mercadolibre: 0,
     errors: []
   };
 
@@ -78,38 +63,26 @@ export async function runWeeklyUpdatePipeline(options = {}) {
     results.errors.push(`Golópolis: ${err.message}`);
   }
 
-  // 3. Actualizar Mercado Libre Full Super
-  if (skipMeli) {
-    console.log('\n--- PASO 3/3: Mercado Libre (OMITIDO POR SOLICITUD) ---');
-    console.log(`ℹ Mercado Libre omitido. Se conservan los ${existingMeliCount} productos actuales.`);
-    results.mercadolibre = existingMeliCount;
-  } else {
-    try {
-      console.log('\n--- PASO 3/3: Actualizando Mercado Libre Full Super ---');
-      results.mercadolibre = await crawlMercadoLibreCatalog();
-      console.log(`✓ Mercado Libre finalizado: ${results.mercadolibre} productos.`);
-    } catch (err) {
-      console.error('✗ Error actualizando Mercado Libre:', err.message);
-      results.errors.push(`Mercado Libre: ${err.message}`);
-    }
+  // Si ambos fallaron completamente, abortar sin falsificar fecha de actualización
+  if (results.actual === 0 && results.golopolis === 0) {
+    throw new Error(`Fallo total en actualización de catálogos: ${results.errors.join(' | ')}`);
   }
 
-  // 4. PASO DE AUDITORÍA, VALIDACIÓN Y CORROBORACIÓN EN VIVO
-  console.log('\n--- PASO 4: Auditoría y Validación de Precios contra la Web ---');
+  // 3. Auditoría y Validación en vivo
+  console.log('\n--- PASO 3/3: Auditoría y Validación de Precios contra la Web ---');
   let auditReport = null;
   try {
     const previousCounts = {
       actual: existingActualCount,
-      golopolis: existingGoloCount,
-      mercadolibre: existingMeliCount
+      golopolis: existingGoloCount
     };
     auditReport = await validateAndAuditCatalogs(previousCounts);
-    console.log('✓ Auditoría finalizada: 100% de los precios corroborados.');
+    console.log(`✓ Auditoría finalizada (estado: ${auditReport.status}).`);
   } catch (auditErr) {
     console.warn('⚠ Advertencia durante la auditoría:', auditErr.message);
   }
 
-  // 5. Actualizar metadata de fecha y auditoría
+  // 4. Actualizar metadata de fecha y auditoría
   const now = new Date();
   const formattedDate = getFormattedSpanishDate(now);
   const displayDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
@@ -119,8 +92,7 @@ export async function runWeeklyUpdatePipeline(options = {}) {
     displayDate: displayDate,
     totalProducts: {
       actual: results.actual || existingActualCount,
-      golopolis: results.golopolis || existingGoloCount,
-      mercadolibre: results.mercadolibre || existingMeliCount
+      golopolis: results.golopolis || existingGoloCount
     },
     validation: auditReport ? {
       status: auditReport.status,
@@ -128,21 +100,20 @@ export async function runWeeklyUpdatePipeline(options = {}) {
       newProductsAdded: auditReport.newProducts,
       liveVerification: auditReport.liveVerification
     } : {
-      status: 'PASSED',
+      status: 'WARNING',
       checkedAt: now.toISOString()
     }
   };
   fs.writeFileSync(INFO_FILE, JSON.stringify(infoData, null, 2), 'utf8');
   console.log(`\n✓ Fecha y reporte de validación guardados en data/catalog-info.json`);
 
-  // 6. Commit y Push a GitHub para auto-deploy en Vercel
+  // 5. Commit y Push a GitHub para auto-deploy en Vercel (evitando despliegues duplicados)
   try {
-    console.log('\n--- PASO 5: Publicando actualización en GitHub y Vercel ---');
+    console.log('\n--- PUBLICACIÓN: Sincronizando cambios con GitHub y Vercel ---');
     const projectRoot = path.resolve(__dirname, '..');
-    
-    execSync('git add data/', { cwd: projectRoot, stdio: 'inherit' });
-    
-    // Verificar si hay cambios antes de hacer commit
+
+    execSync('git add data/actual.json data/golopolis.json data/catalog-info.json', { cwd: projectRoot, stdio: 'inherit' });
+
     const status = execSync('git status --porcelain data/', { cwd: projectRoot, encoding: 'utf8' });
     if (status.trim().length > 0) {
       const commitMsg = `chore(data): auto-update supermarket catalogs (${formattedDate})`;
@@ -150,19 +121,7 @@ export async function runWeeklyUpdatePipeline(options = {}) {
       execSync('git push origin main', { cwd: projectRoot, stdio: 'inherit' });
       console.log('✓ Cambios enviados a GitHub.');
 
-      // Desplegar directamente en Vercel si CLI está disponible o token configurado
-      try {
-        console.log('Publicando directamente en Vercel producción...');
-        const vercelToken = process.env.VERCEL_TOKEN;
-        const deployCmd = vercelToken 
-          ? `npx vercel deploy --prod --yes --token="${vercelToken}"` 
-          : 'npx vercel deploy --prod --yes';
-        execSync(deployCmd, { cwd: projectRoot, stdio: 'inherit' });
-        console.log('✓ Despliegue en producción de Vercel completado.');
-      } catch (vErr) {
-        console.warn('ℹ Vercel CLI no desplegó directamente:', vErr.message);
-      }
-
+      // Disparar un solo mecanismo explícito de deploy si está configurado
       if (process.env.VERCEL_DEPLOY_HOOK) {
         try {
           console.log('Disparando Vercel Deploy Hook...');
@@ -170,6 +129,14 @@ export async function runWeeklyUpdatePipeline(options = {}) {
           console.log('✓ Vercel Deploy Hook disparado con éxito.');
         } catch (hErr) {
           console.warn('Advertencia en Vercel Deploy Hook:', hErr.message);
+        }
+      } else if (process.env.VERCEL_TOKEN) {
+        try {
+          console.log('Publicando directamente en Vercel producción...');
+          execSync(`npx vercel deploy --prod --yes --token="${process.env.VERCEL_TOKEN}"`, { cwd: projectRoot, stdio: 'inherit' });
+          console.log('✓ Despliegue en producción de Vercel completado.');
+        } catch (vErr) {
+          console.warn('ℹ Vercel CLI no desplegó directamente:', vErr.message);
         }
       }
     } else {
@@ -182,7 +149,7 @@ export async function runWeeklyUpdatePipeline(options = {}) {
   const durationMin = Math.round((Date.now() - startTime) / 60000);
   console.log('\n====================================================');
   console.log(`[AUTO-UPDATE PIPELINE] COMPLETADO EN ${durationMin} MINUTOS`);
-  console.log(`Resumen: Actual: ${results.actual} | Golópolis: ${results.golopolis} | MELI Full: ${results.mercadolibre}`);
+  console.log(`Resumen: Actual: ${results.actual} | Golópolis: ${results.golopolis}`);
   console.log('====================================================\n');
 }
 

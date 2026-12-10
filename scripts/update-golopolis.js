@@ -7,6 +7,9 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../data');
 const OUTPUT_FILE = path.join(DATA_DIR, 'golopolis.json');
 
+const STALE_PRUNE_DAYS = 45;
+const MAX_RETRIES = 2;
+
 const GOLO_CATEGORIES_AND_TERMS = [
   'Cuidado del Cabello', 'Limpieza del Hogar', 'Dulces', 'Aperitivos y Amargos', 'Desodorantes y Antitranspirantes',
   'Bebes', 'Aderezos', 'Dulces y Mermeladas', 'Saladas', 'Infusiones', 'Vinos', 'Cuidado Bucal', 'Limpieza de Cocina',
@@ -18,13 +21,44 @@ const GOLO_CATEGORIES_AND_TERMS = [
   'Arroz', 'Fideos', 'Atun', 'Mayonesa', 'Galletitas', 'Aceite'
 ];
 
+async function fetchTermWithRetry(term) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const url = `https://golopolis.com.ar/app/?action=products&search=${encodeURIComponent(term)}`;
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Cookie': 'suite-company-id=227; PHPSESSID=comparador_las_flores_session'
+        },
+        signal: AbortSignal.timeout(8000)
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const html = await response.text();
+      const match = html.match(/aProducts\s*=\s*(\[[\s\S]*?\]);/);
+      if (!match) return [];
+      return JSON.parse(match[1]);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < MAX_RETRIES) {
+        await new Promise(r => setTimeout(r, 400 * attempt));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 export async function updateGolopolisCatalog() {
   console.log('[Golópolis Updater] Iniciando actualización del catálogo de Golópolis (Las Flores - ID 227)...');
   const startTime = Date.now();
+  const runIso = new Date().toISOString();
 
   const productMap = new Map();
 
-  // Cargar existente como base si hay
   if (fs.existsSync(OUTPUT_FILE)) {
     try {
       const existing = JSON.parse(fs.readFileSync(OUTPUT_FILE, 'utf8'));
@@ -40,33 +74,12 @@ export async function updateGolopolisCatalog() {
   }
 
   let index = 0;
+  let succeededTerms = 0;
   for (const term of GOLO_CATEGORIES_AND_TERMS) {
     index++;
     try {
-      const url = `https://golopolis.com.ar/app/?action=products&search=${encodeURIComponent(term)}`;
-      const response = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Cookie': 'suite-company-id=227; PHPSESSID=comparador_las_flores_session'
-        },
-        signal: AbortSignal.timeout(6000)
-      });
-
-      if (!response.ok) {
-        console.warn(`[Golópolis Updater] Falló consulta para "${term}": HTTP ${response.status}`);
-        continue;
-      }
-
-      const html = await response.text();
-      const match = html.match(/aProducts\s*=\s*(\[[\s\S]*?\]);/);
-      if (!match) continue;
-
-      let rawList = [];
-      try {
-        rawList = JSON.parse(match[1]);
-      } catch (e) {
-        continue;
-      }
+      const rawList = await fetchTermWithRetry(term);
+      succeededTerms++;
 
       let newCount = 0;
       for (const p of rawList) {
@@ -95,7 +108,9 @@ export async function updateGolopolisCatalog() {
           title = `ACEITE ${title}`;
         }
 
-        const availNum = p.availables !== undefined ? parseInt(p.availables, 10) : (p.stock !== undefined ? parseInt(p.stock, 10) : 1);
+        const availNum = (p.availables !== undefined && p.availables !== null)
+          ? parseInt(p.availables, 10)
+          : (p.stock !== undefined && p.stock !== null ? parseInt(p.stock, 10) : 1);
         const isAvailable = (availNum > 0 || p.state_id === '1' || p.state_id === 1 || p.enabled === 1 || p.enabled === '1') && price > 0;
 
         const formatted = {
@@ -113,7 +128,8 @@ export async function updateGolopolisCatalog() {
           ean: ean,
           image: imageUrl,
           available: isAvailable,
-          url: `https://golopolis.com.ar/app/?action=products&search=${encodeURIComponent(p.name || title)}`
+          url: `https://golopolis.com.ar/app/?action=products&search=${encodeURIComponent(p.name || title)}`,
+          lastSeenAt: runIso
         };
 
         if (!productMap.has(id)) newCount++;
@@ -125,6 +141,21 @@ export async function updateGolopolisCatalog() {
       await new Promise(r => setTimeout(r, 200));
     } catch (err) {
       console.warn(`[Golópolis Updater] Error en "${term}":`, err.message);
+    }
+  }
+
+  // Prune stale zombie products unseen for > STALE_PRUNE_DAYS if >= 80% of terms succeeded
+  if (succeededTerms >= Math.floor(GOLO_CATEGORIES_AND_TERMS.length * 0.8)) {
+    const cutoffMs = Date.now() - STALE_PRUNE_DAYS * 24 * 60 * 60 * 1000;
+    let pruned = 0;
+    for (const [id, item] of productMap.entries()) {
+      if (item.lastSeenAt && new Date(item.lastSeenAt).getTime() < cutoffMs) {
+        productMap.delete(id);
+        pruned++;
+      }
+    }
+    if (pruned > 0) {
+      console.log(`[Golópolis Updater] Purgados ${pruned} productos obsoletos sin apariciones en ${STALE_PRUNE_DAYS} días.`);
     }
   }
 

@@ -3,12 +3,7 @@
  * https://diaonline.supermercadosdia.com.ar/
  */
 
-import { cleanNorm, getWordVariations } from './catalogEngine.js';
-
-const STOP_WORDS = new Set([
-  'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'con', 'sin', 'en',
-  'para', 'por', 'y', 'o', 'al', 'x', 'gr', 'grs', 'g', 'kg', 'ml', 'cc', 'l', 'lt', 'lts'
-]);
+import { cleanNorm, getWordVariations, STOP_WORDS } from './catalogEngine.js';
 
 export async function searchDia(searchTerm) {
   try {
@@ -89,7 +84,7 @@ export async function searchDia(searchTerm) {
         promotionText: promotionText,
         ean: ean,
         image: image,
-        available: (offer.AvailableQuantity === undefined || offer.AvailableQuantity > 0),
+        available: (offer.AvailableQuantity === undefined || offer.AvailableQuantity > 0) && price > 0,
         url: p.link ? (p.link.startsWith('http') ? p.link : `https://diaonline.supermercadosdia.com.ar${p.link}`) : 'https://diaonline.supermercadosdia.com.ar/'
       };
     });

@@ -7,11 +7,31 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../data');
 
 /**
- * Validador y Auditor Automático de Catálogos y Precios
- * - Revisa el 100% de los productos de cada supermercado
- * - Descarta o limpia automáticamente artículos inválidos o con precio $0
+ * Compares a live store sample price against the local catalog entry.
+ */
+export function verifyLiveSamplePrice(livePrice, localMatch) {
+  const webPrice = typeof livePrice === 'number' ? livePrice : parseFloat(livePrice);
+  if (!localMatch) {
+    return { status: 'MISSING_IN_CATALOG', webPrice, catalogPrice: null };
+  }
+  const catalogPrice = typeof localMatch.price === 'number' ? localMatch.price : parseFloat(localMatch.price);
+  if (isNaN(webPrice) || isNaN(catalogPrice) || webPrice <= 0 || catalogPrice <= 0) {
+    return { status: 'INVALID_PRICE', webPrice, catalogPrice };
+  }
+  const matches = Math.abs(Math.round(webPrice * 100) - Math.round(catalogPrice * 100)) <= 1;
+  return {
+    status: matches ? 'VERIFIED_MATCH' : 'PRICE_MISMATCH',
+    webPrice,
+    catalogPrice
+  };
+}
+
+/**
+ * Validador y Auditor Automático de Catálogos y Precios (Supermercados Locales)
+ * - Revisa el 100% de los productos de cada supermercado local
+ * - Descarta automáticamente artículos inválidos o con precio $0
  * - Detecta altas de productos nuevos respecto al ciclo anterior
- * - Corrobora en vivo muestras de precios contra la web de cada tienda
+ * - Corrobora en vivo muestras de precios reales contra la web de cada tienda
  */
 export async function validateAndAuditCatalogs(previousCounts = {}) {
   console.log('\n====================================================');
@@ -20,11 +40,9 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
 
   const actualFile = path.join(DATA_DIR, 'actual.json');
   const goloFile = path.join(DATA_DIR, 'golopolis.json');
-  const meliFile = path.join(DATA_DIR, 'mercadolibre.json');
 
   let actualList = fs.existsSync(actualFile) ? JSON.parse(fs.readFileSync(actualFile, 'utf8')) : [];
   let goloList = fs.existsSync(goloFile) ? JSON.parse(fs.readFileSync(goloFile, 'utf8')) : [];
-  let meliList = fs.existsSync(meliFile) ? JSON.parse(fs.readFileSync(meliFile, 'utf8')) : [];
 
   const auditReport = {
     checkedAt: new Date().toISOString(),
@@ -32,8 +50,7 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
     stores: {},
     newProducts: {
       actual: previousCounts.actual ? Math.max(0, actualList.length - previousCounts.actual) : 0,
-      golopolis: previousCounts.golopolis ? Math.max(0, goloList.length - previousCounts.golopolis) : 0,
-      mercadolibre: previousCounts.mercadolibre ? Math.max(0, meliList.length - previousCounts.mercadolibre) : 0
+      golopolis: previousCounts.golopolis ? Math.max(0, goloList.length - previousCounts.golopolis) : 0
     },
     liveVerification: {
       actual: 'PENDING',
@@ -48,7 +65,7 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
     let zeroPrice = 0;
     let invalidEntries = 0;
     let emptyTitles = 0;
-    let cleanedList = [];
+    const cleanedList = [];
 
     for (const p of list) {
       const price = typeof p.price === 'number' ? p.price : parseFloat(p.price);
@@ -67,7 +84,6 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
       }
     }
 
-    // Auto-limpieza en caso de existir artículos inconsistentes
     if (cleanedList.length !== list.length) {
       console.warn(`⚠ Limpiando ${list.length - cleanedList.length} artículos con precio inválido en ${storeName}...`);
       fs.writeFileSync(filePath, JSON.stringify(cleanedList), 'utf8');
@@ -79,7 +95,7 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
     console.log(`   - Precios válidos (> $0):    ${validPrices} (${validPct}%)`);
     if (zeroPrice > 0) console.log(`   - Descartados con precio $0: ${zeroPrice}`);
     if (invalidEntries > 0) console.log(`   - Descartados por error:     ${invalidEntries}`);
-    if (emptyTitles > 0) console.log(`   - Títulos corregidos:        ${emptyTitles}`);
+    if (emptyTitles > 0) console.log(`   - Títulos vacíos descartados:${emptyTitles}`);
 
     auditReport.stores[storeKey] = {
       total: cleanedList.length,
@@ -94,9 +110,8 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
 
   actualList = auditStore('actual', 'Supermercado Actual', actualList, actualFile);
   goloList = auditStore('golopolis', 'Golópolis Las Flores', goloList, goloFile);
-  meliList = auditStore('mercadolibre', 'Mercado Libre Full', meliList, meliFile);
 
-  // MUESTREO EN VIVO: Corroborar contra los servidores web oficiales
+  // MUESTREO EN VIVO: Corroborar realmente precios contra los servidores web oficiales
   console.log('\n📡 Corroborando muestras de precios en vivo contra los catálogos web:');
 
   // 1. Verificación en vivo: Actual
@@ -112,8 +127,14 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
       const sample = data.products?.[0];
       if (sample) {
         const localMatch = actualList.find(p => p.id === `act_${sample.id}`);
-        console.log(`   ✅ Actual Online: Muestra "${sample.title || sample.name}". Web=$${sample.price} | Catálogo=$${localMatch?.price || '-'}`);
-        auditReport.liveVerification.actual = 'VERIFIED_MATCH';
+        const check = verifyLiveSamplePrice(sample.price, localMatch);
+        auditReport.liveVerification.actual = check.status;
+        if (check.status === 'VERIFIED_MATCH') {
+          console.log(`   ✅ Actual Online: Muestra "${sample.title || sample.name}". Web=$${check.webPrice} | Catálogo=$${check.catalogPrice}`);
+        } else {
+          console.warn(`   ⚠ Actual Online (${check.status}): Muestra "${sample.title || sample.name}". Web=$${check.webPrice} | Catálogo=$${check.catalogPrice ?? '-'}`);
+          auditReport.status = 'WARNING';
+        }
       }
     }
   } catch (e) {
@@ -138,8 +159,14 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
         const sample = raw[0];
         if (sample) {
           const localMatch = goloList.find(p => p.id === `golo_${sample.id || sample.foreign_id}`);
-          console.log(`   ✅ Golópolis Web: Muestra "${sample.name}". Web=$${sample.price} | Catálogo=$${localMatch?.price || '-'}`);
-          auditReport.liveVerification.golopolis = 'VERIFIED_MATCH';
+          const check = verifyLiveSamplePrice(sample.price, localMatch);
+          auditReport.liveVerification.golopolis = check.status;
+          if (check.status === 'VERIFIED_MATCH') {
+            console.log(`   ✅ Golópolis Web: Muestra "${sample.name}". Web=$${check.webPrice} | Catálogo=$${check.catalogPrice}`);
+          } else {
+            console.warn(`   ⚠ Golópolis Web (${check.status}): Muestra "${sample.name}". Web=$${check.webPrice} | Catálogo=$${check.catalogPrice ?? '-'}`);
+            auditReport.status = 'WARNING';
+          }
         }
       }
     }
@@ -158,8 +185,14 @@ export async function validateAndAuditCatalogs(previousCounts = {}) {
       const diaData = await diaSampleRes.json();
       const sample = diaData[0];
       const offer = sample?.items?.[0]?.sellers?.[0]?.commertialOffer;
-      console.log(`   ✅ Día% Online: Consulta VTEX en vivo OK. Muestra "${sample?.productName}". Web=$${offer?.Price}`);
-      auditReport.liveVerification.dia = 'LIVE_STREAMING_OK';
+      if (sample && offer && offer.Price > 0) {
+        console.log(`   ✅ Día% Online: Consulta VTEX en vivo OK. Muestra "${sample.productName}". Web=$${offer.Price}`);
+        auditReport.liveVerification.dia = 'LIVE_STREAMING_OK';
+      } else {
+        console.warn('   ⚠ Día% Online: Respuesta sin precio válido.');
+        auditReport.liveVerification.dia = 'EMPTY_SAMPLE';
+        auditReport.status = 'WARNING';
+      }
     }
   } catch (e) {
     console.warn('   ⚠ Día% live check (timeout/aviso):', e.message);
@@ -196,4 +229,3 @@ if (process.argv[1] && process.argv[1].endsWith('validate-catalogs.js')) {
       process.exit(1);
     });
 }
-

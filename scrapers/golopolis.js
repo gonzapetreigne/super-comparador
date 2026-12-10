@@ -62,7 +62,7 @@ async function fetchGolopolisLive(term, timeoutMs = 2500) {
         promotionText: p.promotion || (discount ? `${discount}% OFF` : null),
         ean: ean,
         image: imageUrl,
-        available: parseInt(p.availables || '1', 10) > 0,
+        available: (p.availables !== undefined && p.availables !== null ? parseInt(p.availables, 10) : 1) > 0 && price > 0,
         url: `https://golopolis.com.ar/app/?action=products&search=${encodeURIComponent(p.name || term)}`
       };
     });

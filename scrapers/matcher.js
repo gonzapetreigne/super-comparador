@@ -1,11 +1,27 @@
 /**
  * Product Matcher and Normalizer Engine
- * Groups identical products across Golópolis, Actual, Día%, and Mercado Libre (Full),
+ * Groups identical products across local supermarkets (Golópolis, Actual, and Día%),
  * calculates price differences, unit prices, and suggests cheaper alternatives.
  */
 
+import { getWordVariations } from './catalogEngine.js';
+
+const STOPWORDS = new Set([
+  'de', 'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas',
+  'con', 'sin', 'en', 'para', 'por', 'del', 'al', 'y', 'o', 'que'
+]);
+
+const SUBLINES = [
+  'triple proteccion', 'natural care', 'protect plus', 'puro y natural', 'puros y naturales',
+  'active sec', 'flexi comfort', 'primeros 100 dias', 'confort sec',
+  'comfort sec', 'premium care', 'supersec', 'super sec', 'splashers',
+  'oleo calcareo', 'oleo', 'limpieza efectiva', 'manitos y carita', 'manos y cara',
+  'limpieza diaria', 'one done', 'dermacare', 'kimbies', 'classic', 'sirenita', 'toy story',
+  'higiene y suavidad', 'sensibles', 'sensitive', 'limpieza brillante'
+];
+
 // Helper to normalize strings for comparison
-function cleanString(str) {
+export function cleanString(str) {
   if (!str) return '';
   return str
     .toLowerCase()
@@ -18,17 +34,16 @@ function cleanString(str) {
     .trim();
 }
 
-function isKitOrCombo(title) {
+function isKitOrCombo(title, normalizedTitle) {
   if (!title) return false;
   if (title.includes('+')) return true;
-  const raw = title.toLowerCase();
-  if (/\b(?:kit|combo|set\s*x|caja\s*cerrada|bulto\s*x|promo\s*x)\b/i.test(raw)) return true;
-  const str = cleanString(title);
+  if (/\b(?:kit|combo|set\s*x|caja\s*cerrada|bulto\s*x|promo\s*x)\b/i.test(title)) return true;
+  const str = normalizedTitle !== undefined ? normalizedTitle : cleanString(title);
   return str.includes('kit') || str.includes('combo') || str.includes('bombilla') || str.includes('lata yerbera') || str.includes('termo');
 }
 
-// Extract measure/quantity from product title (e.g. "1kg", "900 ml", "1.5 l", "500gr", "pack x 10", "x 36 unidades")
-function extractQuantity(title) {
+// Extract measure/quantity from product title (e.g. "1kg", "x1K", "900 ml", "1.5 l", "500gr", "pack x 10", "x 36 unidades")
+export function extractQuantity(title) {
   if (!title) return null;
   const str = title.toLowerCase().replace(/,/g, '.');
 
@@ -55,26 +70,31 @@ function extractQuantity(title) {
     return { value: val, unit: 'ml', standardUnit: 'l', standardRatio: (0.5 * multiplier), isPack: multiplier > 1, multiplier };
   }
 
-  // Match liters (e.g. 1.5l, 1l, 500ml, 750 cc)
+  // Match milliliters / cc (e.g. 500ml, 750 cc)
   const mlMatch = str.match(/(\d+(?:\.\d+)?)\s*(?:ml|cc)\b/);
   if (mlMatch) {
     const val = parseFloat(mlMatch[1]) * multiplier;
     return { value: val, unit: 'ml', standardUnit: 'l', standardRatio: val / 1000, isPack: multiplier > 1, multiplier };
   }
 
+  // Match liters (e.g. 1.5l, 1l, 2 lts)
   const lMatch = str.match(/(\d+(?:\.\d+)?)\s*(?:l|lt|lts|litro|litros)\b/);
   if (lMatch) {
     const val = parseFloat(lMatch[1]) * multiplier;
     return { value: val, unit: 'l', standardUnit: 'l', standardRatio: val, isPack: multiplier > 1, multiplier };
   }
 
-  // Match grams/kilos (e.g. 1kg, 500g, 400 grs)
-  const kgMatch = str.match(/(\d+(?:\.\d+)?)\s*(?:kg|kgr|kilo|kilos|1k|2k)\b/);
+  // Match kilograms (e.g. 1kg, x1K, 2.9K, 5 kilos)
+  const kgMatch = str.match(/(\d+(?:\.\d+)?)\s*(?:kg|kgr|kilo|kilos|k)\b/);
   if (kgMatch) {
-    const val = parseFloat(kgMatch[1]) * multiplier;
-    return { value: val, unit: 'kg', standardUnit: 'kg', standardRatio: val, isPack: multiplier > 1, multiplier };
+    const rawVal = parseFloat(kgMatch[1]);
+    if (rawVal > 0 && rawVal <= 50) {
+      const val = rawVal * multiplier;
+      return { value: val, unit: 'kg', standardUnit: 'kg', standardRatio: val, isPack: multiplier > 1, multiplier };
+    }
   }
 
+  // Match grams (e.g. 500g, 400 grs)
   const gMatch = str.match(/(\d+(?:\.\d+)?)\s*(?:g|gr|grs|gramos)\b/);
   if (gMatch) {
     const rawVal = parseFloat(gMatch[1]);
@@ -129,8 +149,7 @@ function formatQuantityBadge(qty) {
 }
 
 // Extract diaper size (RN, P, M, G, XG, XXG, XXXG)
-function extractDiaperSize(str) {
-  const s = cleanString(str);
+function extractDiaperSize(s) {
   if (!s.includes('panal') && !s.includes('huggies') && !s.includes('pampers') && !s.includes('babysec')) return null;
   const m = s.match(/\b(rn|recien nacido|xxxg|xxg|xg|g|m|p)\b/);
   if (m) {
@@ -142,9 +161,8 @@ function extractDiaperSize(str) {
 }
 
 // Baby category isolation: distinguish diapers, wipes, and combos
-function getProductType(title) {
-  const s = cleanString(title);
-  const hasDiaper = /\b(panal|panales|pants|bombachita|up and go)\b/.test(s) || extractDiaperSize(title) !== null;
+function getProductType(s) {
+  const hasDiaper = /\b(panal|panales|pants|bombachita|up and go)\b/.test(s) || extractDiaperSize(s) !== null;
   const hasWipe = /\b(toallit|toallitas|toallita|toalla humeda|toallas humedas|wipes|toall)\b/.test(s);
   if (hasDiaper && hasWipe) return 'combo_diaper_wipe';
   if (hasDiaper) return 'diaper';
@@ -153,37 +171,70 @@ function getProductType(title) {
 }
 
 // Extract product sub-line / variant
-function extractSubLine(title) {
-  const s = cleanString(title);
-  const sublines = [
-    'triple proteccion', 'natural care', 'protect plus', 'puro y natural', 'puros y naturales',
-    'active sec', 'flexi comfort', 'primeros 100 dias', 'confort sec',
-    'comfort sec', 'premium care', 'supersec', 'super sec', 'splashers',
-    'oleo calcareo', 'oleo', 'limpieza efectiva', 'manitos y carita', 'manos y cara',
-    'limpieza diaria', 'one done', 'dermacare', 'kimbies', 'classic', 'sirenita', 'toy story',
-    'higiene y suavidad', 'sensibles', 'sensitive', 'limpieza brillante'
-  ];
-  for (const sub of sublines) {
-    if (s.includes(sub)) return sub.replace(/\s+/g, '_');
+function extractSubLine(s) {
+  for (let i = 0; i < SUBLINES.length; i++) {
+    if (s.includes(SUBLINES[i])) return SUBLINES[i].replace(/\s+/g, '_');
   }
   return null;
 }
 
-// Calculate similarity score between two strings (tokens overlap + containment for e-commerce SEO titles)
-function calculateSimilarity(str1, str2) {
-  const words1 = cleanString(str1).split(' ').filter(w => w.length > 2);
-  const words2 = cleanString(str2).split(' ').filter(w => w.length > 2);
+// Pre-compute normalized features ONCE per product (turns O(N^2) regex work into O(N))
+function extractProductFeatures(prod) {
+  const t = cleanString(prod.title);
+  const b = cleanString(prod.brand);
+  const full = (b && !t.includes(b)) ? `${b} ${t}` : t;
+  const simWords = full ? full.split(' ').filter(w => w.length > 2) : [];
+  const simWordSet = new Set(simWords);
+  const type = getProductType(t);
 
-  if (words1.length === 0 || words2.length === 0) return 0;
-
-  const common = words1.filter(w => words2.includes(w));
-  const dice = (2 * common.length) / (words1.length + words2.length);
-  const minLen = Math.min(words1.length, words2.length);
-  const containment = minLen > 0 ? (common.length / minLen) : 0;
-  return Math.max(dice, containment * 0.7);
+  return {
+    prod,
+    t,
+    b,
+    full,
+    simWords,
+    simWordSet,
+    isKit: isKitOrCombo(prod.title, t),
+    type,
+    subLine: extractSubLine(t),
+    diaperSize: type === 'diaper' ? extractDiaperSize(t) : null,
+    qty: extractQuantity(prod.title),
+    isLata: /\b(?:lata|latas)\b/.test(t),
+    isBotella: /\b(?:botella|botellas|pet|vidrio)\b/.test(t),
+    isZero: /\b(?:zero|sin azucar|sin azucares|light|diet)\b/.test(t),
+    isOriginal: /\b(?:original|sabor original|clasica|clasico|comun)\b/.test(t),
+    isShampoo: /\b(?:shampoo|champu)\b/.test(t),
+    isAcond: /\b(?:acondicionador|enjuague)\b/.test(t),
+    isLiquido: /\b(?:liquido|liquida)\b/.test(t),
+    isPanBarra: /\b(?:pan|barra|pastilla)\b/.test(t),
+    isMayo: t.includes('mayonesa'),
+    isMostaza: t.includes('mostaza'),
+    isKetchup: t.includes('ketchup'),
+    isDesm: t.includes('desmenuzado'),
+    isLomito: t.includes('lomito') || t.includes('lomo') || t.includes('trozos') || t.includes('solido') || t.includes('entero'),
+    isCocido: t.includes('cocido') || t.includes('saquito') || t.includes('sobre'),
+    isSinPalo: t.includes('despalada') || t.includes('sin palo'),
+    isDesc: t.includes('descremada') || t.includes('desnatada'),
+    isAceite: t.includes('aceite'),
+    isNatural: t.includes('natural') || t.includes('agua')
+  };
 }
 
-const STOPWORDS = new Set(['de', 'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'con', 'sin', 'en', 'para', 'por', 'del', 'al', 'y', 'o', 'que']);
+// Fast token-set similarity between two pre-tokenized word lists
+function calculateTokenSimilarity(words1, wordSet2, len2) {
+  const len1 = words1.length;
+  if (len1 === 0 || len2 === 0) return 0;
+
+  let common = 0;
+  for (let i = 0; i < len1; i++) {
+    if (wordSet2.has(words1[i])) common++;
+  }
+
+  const dice = (2 * common) / (len1 + len2);
+  const minLen = len1 < len2 ? len1 : len2;
+  const containment = common / minLen;
+  return Math.max(dice, containment * 0.7);
+}
 
 function getTokens(str) {
   if (!str) return [];
@@ -192,39 +243,36 @@ function getTokens(str) {
     .filter(w => w.length >= 2 && !STOPWORDS.has(w));
 }
 
-function matchTwoProducts(p1, p2) {
-  if (isKitOrCombo(p1.title) !== isKitOrCombo(p2.title)) return false;
+function matchTwoFeatures(f1, f2) {
+  const p1 = f1.prod;
+  const p2 = f2.prod;
+
+  if (f1.isKit !== f2.isKit) return false;
 
   // Baby product type isolation: diaper vs wipe vs combo
-  const type1 = getProductType(p1.title);
-  const type2 = getProductType(p2.title);
-  if ((type1 || type2) && type1 !== type2) return false;
+  if ((f1.type || f2.type) && f1.type !== f2.type) return false;
 
   // Baby product sub-line matching: triple protección, natural care, etc.
-  const sub1 = extractSubLine(p1.title);
-  const sub2 = extractSubLine(p2.title);
-  if (type1 || type2) {
-    if (sub1 !== sub2) return false;
+  if (f1.type || f2.type) {
+    if (f1.subLine !== f2.subLine) return false;
   } else {
-    if (sub1 && sub2 && sub1 !== sub2) return false;
+    if (f1.subLine && f2.subLine && f1.subLine !== f2.subLine) return false;
   }
 
   // Diaper size matching: do not match Talle M with Talle XG
-  if (type1 === 'diaper' || type2 === 'diaper') {
-    const size1 = extractDiaperSize(p1.title);
-    const size2 = extractDiaperSize(p2.title);
-    if (size1 && size2 && size1 !== size2) return false;
+  if (f1.type === 'diaper' || f2.type === 'diaper') {
+    if (f1.diaperSize && f2.diaperSize && f1.diaperSize !== f2.diaperSize) return false;
   }
 
-  // Price sanity ratio safeguard (<= 2.2x): identical consumer goods across retail supermarkets never exceed 2.2x ratio
+  // Price sanity ratio safeguard (<= 2.2x)
   if (p1.price > 0 && p2.price > 0) {
     const minP = Math.min(p1.price, p2.price);
     const maxP = Math.max(p1.price, p2.price);
     if (minP > 0 && (maxP / minP) > 2.2) return false;
   }
 
-  const q1 = extractQuantity(p1.title);
-  const q2 = extractQuantity(p2.title);
+  const q1 = f1.qty;
+  const q2 = f2.qty;
   let qtyMatch = false;
   if (q1 && q2) {
     if (q1.standardUnit !== q2.standardUnit) return false;
@@ -233,135 +281,95 @@ function matchTwoProducts(p1, p2) {
     if (q1.multiplier !== q2.multiplier) return false;
     qtyMatch = true;
   } else if ((q1 && !q2) || (!q1 && q2)) {
-    // One product has a specific quantity (e.g. 1kg or 500g) and the other has none:
-    // Only match if exact same valid EAN barcode!
+    // One product has a specific quantity and the other has none: only match on exact EAN
     if (!p1.ean || !p2.ean || p1.ean !== p2.ean) {
       return false;
     }
     qtyMatch = true;
   }
 
-  const t1 = cleanString(p1.title);
-  const t2 = cleanString(p2.title);
-
   // Beverage container type: lata vs botella/pet
-  const isLata1 = /\b(?:lata|latas)\b/.test(t1);
-  const isLata2 = /\b(?:lata|latas)\b/.test(t2);
-  const isBotella1 = /\b(?:botella|botellas|pet|vidrio)\b/.test(t1);
-  const isBotella2 = /\b(?:botella|botellas|pet|vidrio)\b/.test(t2);
-  if (isLata1 && !isLata2 && isBotella2 && !isLata1) return false;
-  if (isBotella1 && !isBotella1 && isLata2 && !isBotella2) return false;
+  if (f1.isLata && !f1.isBotella && f2.isBotella && !f2.isLata) return false;
+  if (f1.isBotella && !f1.isLata && f2.isLata && !f2.isBotella) return false;
 
   // Soda flavor/version: original vs zero/light
-  const isZero1 = /\b(?:zero|sin azucar|sin azucares|light|diet)\b/.test(t1);
-  const isZero2 = /\b(?:zero|sin azucar|sin azucares|light|diet)\b/.test(t2);
-  const isOriginal1 = /\b(?:original|sabor original|clasica|clasico|comun)\b/.test(t1);
-  const isOriginal2 = /\b(?:original|sabor original|clasica|clasico|comun)\b/.test(t2);
-  if (isZero1 && isOriginal2) return false;
-  if (isOriginal1 && isZero2) return false;
+  if (f1.isZero && f2.isOriginal) return false;
+  if (f1.isOriginal && f2.isZero) return false;
 
   // Shampoo vs conditioner
-  const isShampoo1 = /\b(?:shampoo|champu)\b/.test(t1);
-  const isShampoo2 = /\b(?:shampoo|champu)\b/.test(t2);
-  const isAcond1 = /\b(?:acondicionador|enjuague)\b/.test(t1);
-  const isAcond2 = /\b(?:acondicionador|enjuague)\b/.test(t2);
-  if (isShampoo1 && !isAcond1 && isAcond2 && !isShampoo2) return false;
-  if (isAcond1 && !isShampoo1 && isShampoo2 && !isAcond2) return false;
+  if (f1.isShampoo && !f1.isAcond && f2.isAcond && !f2.isShampoo) return false;
+  if (f1.isAcond && !f1.isShampoo && f2.isShampoo && !f2.isAcond) return false;
 
   // Soap: liquid vs bar
-  const isLiquido1 = /\b(?:liquido|liquida)\b/.test(t1);
-  const isLiquido2 = /\b(?:liquido|liquida)\b/.test(t2);
-  const isPanBarra1 = /\b(?:pan|barra|pastilla)\b/.test(t1);
-  const isPanBarra2 = /\b(?:pan|barra|pastilla)\b/.test(t2);
-  if (isLiquido1 && isPanBarra2) return false;
-  if (isPanBarra1 && isLiquido2) return false;
+  if (f1.isLiquido && f2.isPanBarra) return false;
+  if (f1.isPanBarra && f2.isLiquido) return false;
 
   // Condiments: mayonnaise vs mustard vs ketchup
-  const isMayo1 = t1.includes('mayonesa');
-  const isMayo2 = t2.includes('mayonesa');
-  const isMostaza1 = t1.includes('mostaza');
-  const isMostaza2 = t2.includes('mostaza');
-  const isKetchup1 = t1.includes('ketchup');
-  const isKetchup2 = t2.includes('ketchup');
-  if (isMayo1 !== isMayo2 && (isMayo1 || isMayo2)) return false;
-  if (isMostaza1 !== isMostaza2 && (isMostaza1 || isMostaza2)) return false;
-  if (isKetchup1 !== isKetchup2 && (isKetchup1 || isKetchup2)) return false;
+  if (f1.isMayo !== f2.isMayo) return false;
+  if (f1.isMostaza !== f2.isMostaza) return false;
+  if (f1.isKetchup !== f2.isKetchup) return false;
 
   // Tuna: desmenuzado vs lomito/trozos/solido
-  const isDesm1 = t1.includes('desmenuzado');
-  const isDesm2 = t2.includes('desmenuzado');
-  const isLomito1 = t1.includes('lomito') || t1.includes('lomo') || t1.includes('trozos') || t1.includes('solido') || t1.includes('entero');
-  const isLomito2 = t2.includes('lomito') || t2.includes('lomo') || t2.includes('trozos') || t2.includes('solido') || t2.includes('entero');
-  if (isDesm1 && !isDesm2 && isLomito2 && !isLomito1) return false;
-  if (isLomito1 && !isLomito2 && isDesm2 && !isDesm1) return false;
+  if (f1.isDesm && !f1.isLomito && f2.isLomito && !f2.isDesm) return false;
+  if (f1.isLomito && !f1.isDesm && f2.isDesm && !f2.isLomito) return false;
 
   // Do not mix mate cocido / saquitos with loose yerba
-  const isCocido1 = t1.includes('cocido') || t1.includes('saquito') || t1.includes('sobre');
-  const isCocido2 = t2.includes('cocido') || t2.includes('saquito') || t2.includes('sobre');
-  if (isCocido1 !== isCocido2) return false;
+  if (f1.isCocido !== f2.isCocido) return false;
 
   // Do not mix despalada (sin palo) with tradicional / suave (con palo)
-  const isSinPalo1 = t1.includes('despalada') || t1.includes('sin palo');
-  const isSinPalo2 = t2.includes('despalada') || t2.includes('sin palo');
-  if (isSinPalo1 !== isSinPalo2) return false;
+  if (f1.isSinPalo !== f2.isSinPalo) return false;
 
   // Do not mix leche descremada with leche entera
-  const isDesc1 = t1.includes('descremada') || t1.includes('desnatada');
-  const isDesc2 = t2.includes('descremada') || t2.includes('desnatada');
-  if (isDesc1 !== isDesc2) return false;
+  if (f1.isDesc !== f2.isDesc) return false;
 
   // Tuna: do not mix atun al natural with atun en aceite
-  const isAceite1 = t1.includes('aceite');
-  const isNatural1 = t1.includes('natural') || t1.includes('agua');
-  const isAceite2 = t2.includes('aceite');
-  const isNatural2 = t2.includes('natural') || t2.includes('agua');
-  if (isAceite1 && !isNatural1 && isNatural2 && !isAceite2) return false;
-  if (isNatural1 && !isAceite1 && isAceite2 && !isNatural2) return false;
+  if (f1.isAceite && !f1.isNatural && f2.isNatural && !f2.isAceite) return false;
+  if (f1.isNatural && !f1.isAceite && f2.isAceite && !f2.isNatural) return false;
 
-  const b1 = cleanString(p1.brand);
-  const b2 = cleanString(p2.brand);
-
+  const b1 = f1.b;
+  const b2 = f2.b;
   const brandMatch = (b1 && b2 && (b1.includes(b2) || b2.includes(b1))) ||
-                     (b1 && t2.includes(b1)) ||
-                     (b2 && t1.includes(b2)) ||
+                     (b1 && f2.t.includes(b1)) ||
+                     (b2 && f1.t.includes(b2)) ||
                      (!b1 && !b2);
 
-  const full1 = t1.includes(b1) ? t1 : `${b1} ${t1}`;
-  const full2 = t2.includes(b2) ? t2 : `${b2} ${t2}`;
-  const sim = calculateSimilarity(full1, full2);
+  if (!brandMatch) return false;
 
-  const requiredSim = (brandMatch && qtyMatch) ? 0.38 : 0.50;
-  return sim >= requiredSim && brandMatch;
+  const sim = calculateTokenSimilarity(f1.simWords, f2.simWordSet, f2.simWords.length);
+  const requiredSim = qtyMatch ? 0.38 : 0.50;
+  return sim >= requiredSim;
 }
 
-export function matchProducts(golopolisProducts = [], actualProducts = [], diaProducts = [], meliProducts = [], query = '') {
-  // Filter out wholesale multi-packs (e.g. packs of 3, 5, 10 units) from Mercado Libre
-  // unless user specifically searched for bulk/pack
-  const isBulkSearch = /\b(?:pack|packs|combo|combos|caja|cajas|mayorista|bulto|lote)\b/i.test(query);
-  if (!isBulkSearch && Array.isArray(meliProducts)) {
-    meliProducts = meliProducts.filter(p => {
-      const q = extractQuantity(p.title);
-      if (q && q.multiplier >= 3) return false;
-      if (/\b(?:pack\s*x\s*[3-9]|pack\s*x\s*\d{2}|x\s*[3-9]\s*unid|x\s*\d{2}\s*unid|caja\s*x\s*\d+|pack\s*de\s*[3-9])\b/i.test(p.title)) return false;
-      return true;
-    });
-  }
+export function matchTwoProducts(p1, p2) {
+  return matchTwoFeatures(extractProductFeatures(p1), extractProductFeatures(p2));
+}
 
+export function matchProducts(golopolisProducts = [], actualProducts = [], diaProducts = [], query = '') {
   let allProducts = [
     ...golopolisProducts,
     ...actualProducts,
-    ...diaProducts,
-    ...meliProducts
+    ...diaProducts
   ];
 
   const queryTokens = getTokens(query);
+  const queryTokenVariations = queryTokens.map(tok => getWordVariations(tok));
+  const isBarcodeQuery = /^\d{7,14}$/.test((query || '').trim());
 
-  // If query is provided, discard products that do not contain any query token
-  if (queryTokens.length > 0) {
+  // If query is provided (and not an EAN barcode), keep products matching at least one query token or its plural/singular variation
+  if (queryTokenVariations.length > 0 && !isBarcodeQuery) {
     allProducts = allProducts.filter(p => {
-      const fullText = cleanString(`${p.title} ${p.brand || ''}`);
-      return queryTokens.some(tok => fullText.includes(tok));
+      const fullText = cleanString(`${p.title} ${p.brand || ''} ${p.category || ''}`);
+      return queryTokenVariations.some(vars => vars.some(v => fullText.includes(v)));
     });
+  }
+
+  // Precompute normalized features once per product
+  const featureById = new Map();
+  for (let i = 0; i < allProducts.length; i++) {
+    const p = allProducts[i];
+    if (!featureById.has(p.id)) {
+      featureById.set(p.id, extractProductFeatures(p));
+    }
   }
 
   const matchedGroups = [];
@@ -403,9 +411,10 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
   const remaining = allProducts.filter(p => !visited.has(p.id));
   for (const current of remaining) {
     if (visited.has(current.id)) continue;
+    const fCurrent = featureById.get(current.id);
     for (const group of matchedGroups) {
       if (group.products.some(p => p.storeId === current.storeId)) continue;
-      if (group.products.every(p => matchTwoProducts(current, p))) {
+      if (group.products.every(p => matchTwoFeatures(fCurrent, featureById.get(p.id)))) {
         group.products.push(current);
         visited.add(current.id);
         break;
@@ -419,6 +428,7 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
     const current = stillRemaining[i];
     if (visited.has(current.id)) continue;
 
+    const fCurrent = featureById.get(current.id);
     const group = {
       id: `group_text_${current.id}`,
       matchedBy: 'text',
@@ -433,10 +443,12 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
       if (visited.has(other.id)) continue;
       if (other.storeId === current.storeId) continue;
 
-      if (matchTwoProducts(current, other)) {
+      if (matchTwoFeatures(fCurrent, featureById.get(other.id))) {
         const existing = storeBest.get(other.storeId);
-        // If multiple candidates match from this store, choose the lowest price (best deal for the user)
-        if (!existing || other.price < existing.price) {
+        // Prefer available items; among available items pick the lowest price
+        const otherAvail = other.available !== false && other.price > 0;
+        const existAvail = existing && existing.available !== false && existing.price > 0;
+        if (!existing || (otherAvail && (!existAvail || other.price < existing.price))) {
           storeBest.set(other.storeId, other);
         }
       }
@@ -455,7 +467,7 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
     // Determine overall quantity across all items in group
     let qty = null;
     for (const p of group.products) {
-      const q = extractQuantity(p.title);
+      const q = featureById.get(p.id)?.qty || extractQuantity(p.title);
       if (q) {
         qty = q;
         break;
@@ -477,7 +489,7 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
       title = goodTitleProd.title;
     }
 
-    // Clean duplicate quantity mentions (e.g. "x1Kg x1Kg" or "X 1 KG. ... x1Kg")
+    // Clean trailing duplicate quantity mentions (e.g. "x1Kg x1Kg")
     title = title.replace(/\s+x\d+\s*(?:kg|kgr|g|gr|grs|l|ml)\b/gi, '').trim();
 
     // Clean all-caps titles if necessary
@@ -490,16 +502,20 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
       title = `${title} ${brand}`.trim();
     }
 
-    // Map store prices
+    // Map store prices (only the 3 local supermarkets)
     const prices = {
       golopolis: null,
       actual: null,
-      dia: null,
-      mercadolibre: null
+      dia: null
     };
 
     group.products.forEach(p => {
-      if (!prices[p.storeId] || p.price < prices[p.storeId].price) {
+      if (!(p.storeId in prices)) return;
+      const isAvail = p.available !== false && p.price > 0;
+      const prev = prices[p.storeId];
+      const prevAvail = prev && prev.available !== false && prev.price > 0;
+
+      if (!prev || (isAvail && (!prevAvail || p.price < prev.price))) {
         let unitPriceStr = null;
         if (qty && qty.standardRatio > 0 && p.price > 0) {
           const unitPrice = Math.round(p.price / qty.standardRatio);
@@ -518,8 +534,7 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
           unitPriceText: unitPriceStr,
           available: p.available,
           url: p.url,
-          image: p.image,
-          isFull: p.isFull || false
+          image: p.image
         };
       }
     });
@@ -544,15 +559,20 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
     const cheapestStoreId = validEntries.length > 0 ? validEntries[0][0] : null;
     const diffAmount = maxPrice - minPrice;
     const diffPercent = minPrice > 0 ? Math.round((diffAmount / minPrice) * 100) : 0;
+    const minUnitPrice = (qty && qty.standardRatio > 0 && minPrice > 0) ? (minPrice / qty.standardRatio) : null;
 
-    // Calculate relevance score: how many query tokens match this card's title/brand
+    // Calculate relevance score using plural/singular variations
     let relevanceScore = 0;
-    if (queryTokens.length > 0) {
+    if (queryTokenVariations.length > 0) {
       const cardText = cleanString(`${title} ${brand}`);
-      for (const tok of queryTokens) {
-        if (cardText.includes(tok)) relevanceScore++;
+      for (let k = 0; k < queryTokenVariations.length; k++) {
+        if (queryTokenVariations[k].some(v => cardText.includes(v))) {
+          relevanceScore++;
+        }
       }
     }
+
+    const titleWords = cleanString(title).split(' ').filter(w => w.length > 2);
 
     return {
       id: group.id,
@@ -569,42 +589,66 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
       diffAmount: Math.round(diffAmount * 100) / 100,
       diffPercent: diffPercent,
       relevanceScore: relevanceScore,
-      cheaperAlternatives: []
+      cheaperAlternatives: [],
+      _meta: {
+        titleWords,
+        titleWordSet: new Set(titleWords),
+        standardUnit: qty ? qty.standardUnit : null,
+        minUnitPrice
+      }
     };
   });
 
   // Filter out any card that has zero available stores
   cards = cards.filter(card => card.storeCount > 0);
 
-  // Discard cards that ONLY exist in Mercado Libre
-  // (Prioritize local supermarkets: Golópolis, Actual, Día%. Mercado Libre only appears as an additional comparison price when at least 1 local supermarket has the product)
-  cards = cards.filter(card => {
-    const hasLocalStore = Boolean(
-      (card.prices.golopolis && card.prices.golopolis.available !== false && card.prices.golopolis.price > 0) ||
-      (card.prices.actual && card.prices.actual.available !== false && card.prices.actual.price > 0) ||
-      (card.prices.dia && card.prices.dia.available !== false && card.prices.dia.price > 0)
-    );
-    return hasLocalStore;
-  });
+  // Calculate cheaper alternatives comparing unit prices when quantities are known
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (card.minPrice <= 0) continue;
 
-  // Calculate cheaper alternatives for cards that are missing stores or have higher prices
-  for (const card of cards) {
-    if (card.minPrice > 0) {
-      const candidates = cards.filter(other =>
-        other.id !== card.id &&
-        other.minPrice < card.minPrice &&
-        calculateSimilarity(card.title, other.title) >= 0.3
-      );
-      candidates.sort((a, b) => a.minPrice - b.minPrice);
-      card.cheaperAlternatives = candidates.slice(0, 2).map(c => ({
-        id: c.id,
-        title: c.title,
-        brand: c.brand,
-        minPrice: c.minPrice,
-        cheapestStore: c.cheapestStore,
-        savingAmount: Math.round((card.minPrice - c.minPrice) * 100) / 100
-      }));
+    const candidates = [];
+    for (let j = 0; j < cards.length; j++) {
+      if (i === j) continue;
+      const other = cards[j];
+      if (other.minPrice <= 0 || other.minPrice >= card.minPrice) continue;
+
+      // Prevent suggesting a smaller pack that is actually more expensive per kg/L/ud
+      const cUnit = card._meta.standardUnit;
+      const oUnit = other._meta.standardUnit;
+      if (cUnit && oUnit) {
+        if (cUnit !== oUnit) continue;
+        if (card._meta.minUnitPrice && other._meta.minUnitPrice && other._meta.minUnitPrice >= card._meta.minUnitPrice * 0.98) {
+          continue;
+        }
+      }
+
+      const sim = calculateTokenSimilarity(card._meta.titleWords, other._meta.titleWordSet, other._meta.titleWords.length);
+      if (sim >= 0.3) {
+        candidates.push(other);
+      }
     }
+
+    candidates.sort((a, b) => {
+      if (a._meta.minUnitPrice && b._meta.minUnitPrice) {
+        return a._meta.minUnitPrice - b._meta.minUnitPrice;
+      }
+      return a.minPrice - b.minPrice;
+    });
+
+    card.cheaperAlternatives = candidates.slice(0, 2).map(c => ({
+      id: c.id,
+      title: c.title,
+      brand: c.brand,
+      minPrice: c.minPrice,
+      cheapestStore: c.cheapestStore,
+      savingAmount: Math.round((card.minPrice - c.minPrice) * 100) / 100
+    }));
+  }
+
+  // Strip internal _meta before returning
+  for (let i = 0; i < cards.length; i++) {
+    delete cards[i]._meta;
   }
 
   // Sort cards:
@@ -625,8 +669,7 @@ export function matchProducts(golopolisProducts = [], actualProducts = [], diaPr
     counts: {
       golopolis: golopolisProducts.length,
       actual: actualProducts.length,
-      dia: diaProducts.length,
-      mercadolibre: meliProducts.length
+      dia: diaProducts.length
     }
   };
 }

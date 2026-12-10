@@ -7,17 +7,13 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "update:local": "node scripts/update-all.js --skip-meli",
+    "test": "node --test tests/*.test.js",
+    "update:local": "node scripts/update-all.js",
     "update:all": "node scripts/update-all.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2"
-  },
-  "devDependencies": {
-    "puppeteer-core": "^25.11.0",
-    "puppeteer-extra": "^3.3.6",
-    "puppeteer-extra-plugin-stealth": "^2.11.2"
   }
 }

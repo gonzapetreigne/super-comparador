@@ -1,4 +1,4 @@
-const CACHE_NAME = 'super-comparador-v15';
+const CACHE_NAME = 'super-comparador-v16';
 const ASSETS_TO_CACHE = [
   '/',
   '/manifest.json',
@@ -10,9 +10,8 @@ const ASSETS_TO_CACHE = [
   '/icon-192.png',
   '/apple-touch-icon.png',
   '/logos/golopolis.svg',
-  '/logos/actual.svg',
-  '/logos/dia.svg',
-  '/logos/mercadolibre.svg'
+  '/logos/actual.png',
+  '/logos/dia.svg'
 ];
 
 self.addEventListener('install', event => {
@@ -41,20 +40,22 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  const url = event.request.url;
+  // Only intercept GET requests
+  if (event.request.method !== 'GET') return;
 
-  // Never cache live API calls
-  if (url.includes('/api/')) {
-    return;
-  }
+  const requestUrl = new URL(event.request.url);
+
+  // Never cache cross-origin third-party assets or live API calls
+  if (requestUrl.origin !== self.location.origin) return;
+  if (requestUrl.pathname.startsWith('/api/')) return;
 
   // Network-First for HTML and JavaScript to guarantee instant updates
   if (
     event.request.destination === 'script' ||
     event.request.destination === 'document' ||
-    url.includes('/app.js') ||
-    url.endsWith('.html') ||
-    url.endsWith('/')
+    requestUrl.pathname === '/app.js' ||
+    requestUrl.pathname.endsWith('.html') ||
+    requestUrl.pathname === '/'
   ) {
     event.respondWith(
       fetch(event.request)
@@ -70,7 +71,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Stale-while-revalidate for images and icons
+  // Stale-while-revalidate for local static images and icons
   event.respondWith(
     caches.match(event.request).then(cachedResponse => {
       const fetchPromise = fetch(event.request).then(networkResponse => {

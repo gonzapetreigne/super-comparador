@@ -12,7 +12,6 @@ dotenv.config({ path: '.env.local' });
 import { searchGolopolis } from './scrapers/golopolis.js';
 import { searchActual } from './scrapers/actual.js';
 import { searchDia } from './scrapers/dia.js';
-import { searchMercadoLibre } from './scrapers/mercadolibre.js';
 import { matchProducts } from './scrapers/matcher.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -25,20 +24,29 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Helper to read catalog metadata and last update date
+// Cached catalog metadata reader (avoids synchronous disk reads on every request)
+let cachedCatalogInfo = null;
+let cachedCatalogInfoMtime = 0;
+
 function getCatalogInfo() {
   try {
     const infoPath = path.join(__dirname, 'data', 'catalog-info.json');
     if (fs.existsSync(infoPath)) {
-      return JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+      const mtime = fs.statSync(infoPath).mtimeMs;
+      if (cachedCatalogInfo && cachedCatalogInfoMtime === mtime) {
+        return cachedCatalogInfo;
+      }
+      cachedCatalogInfo = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+      cachedCatalogInfoMtime = mtime;
+      return cachedCatalogInfo;
     }
   } catch (e) {
     // fallback
   }
   return {
-    lastUpdated: '2026-09-18T09:00:00.000Z',
-    formattedDate: '18 de septiembre de 2026',
-    displayDate: '18/09/2026'
+    lastUpdated: null,
+    formattedDate: 'Sin fecha registrada',
+    displayDate: '-'
   };
 }
 
@@ -48,9 +56,34 @@ app.get('/api/info', (req, res) => {
   res.json(getCatalogInfo());
 });
 
-// In-memory cache for fast repeated searches (TTL: 5 minutes)
+// Bounded in-memory LRU cache for fast repeated searches (TTL: 5 minutes, max 200 entries)
 const searchCache = new Map();
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 200;
+
+function getCachedSearch(key) {
+  const entry = searchCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp >= CACHE_TTL_MS) {
+    searchCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  searchCache.delete(key);
+  searchCache.set(key, entry);
+  return entry;
+}
+
+function setCachedSearch(key, value) {
+  if (searchCache.has(key)) {
+    searchCache.delete(key);
+  } else if (searchCache.size >= CACHE_MAX_ENTRIES) {
+    // Evict oldest entry (FIFO/LRU order of Map)
+    const oldestKey = searchCache.keys().next().value;
+    if (oldestKey !== undefined) searchCache.delete(oldestKey);
+  }
+  searchCache.set(key, value);
+}
 
 app.get('/api/search', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -60,193 +93,62 @@ app.get('/api/search', async (req, res) => {
   }
 
   const cacheKey = query.toLowerCase();
-  const cached = searchCache.get(cacheKey);
-
-  // If full 4-store result is already cached, return it directly!
-  if (cached && cached.hasFullResult && (Date.now() - cached.timestamp < CACHE_TTL_MS)) {
+  const cached = getCachedSearch(cacheKey);
+  if (cached) {
     return res.json({ ...cached.data, fromCache: true });
   }
 
-  console.log(`[Search Fast] Consultando supermercados locales: "${query}"...`);
+  console.log(`[Search] Consultando supermercados locales: "${query}"...`);
   const startTime = Date.now();
 
   try {
-    // Run all 4 store scrapers/catalogs in parallel (Golópolis, Actual, Día%, MELI Full)
-    const [golopolisRes, actualRes, diaRes, meliRes] = await Promise.allSettled([
+    // Run the 3 local supermarket scrapers/catalogs in parallel (Golópolis, Actual, Día%)
+    const [golopolisRes, actualRes, diaRes] = await Promise.allSettled([
       searchGolopolis(query),
       searchActual(query),
-      searchDia(query),
-      searchMercadoLibre(query)
+      searchDia(query)
     ]);
 
     const golopolisProds = golopolisRes.status === 'fulfilled' ? golopolisRes.value : [];
     const actualProds = actualRes.status === 'fulfilled' ? actualRes.value : [];
     const diaProds = diaRes.status === 'fulfilled' ? diaRes.value : [];
-    const meliProds = meliRes.status === 'fulfilled' ? meliRes.value : [];
 
-    console.log(`[Search Fast] Resultados: Golópolis (${golopolisProds.length}), Actual (${actualProds.length}), Día (${diaProds.length}), MELI (${meliProds.length}) en ${Date.now() - startTime}ms`);
+    console.log(`[Search] Resultados: Golópolis (${golopolisProds.length}), Actual (${actualProds.length}), Día (${diaProds.length}) en ${Date.now() - startTime}ms`);
 
-    // Match across all stores
-    const matchedResult = matchProducts(golopolisProds, actualProds, diaProds, meliProds, query);
+    // Match across all 3 local stores
+    const matchedResult = matchProducts(golopolisProds, actualProds, diaProds, query);
     const elapsedMs = Date.now() - startTime;
+    const catalogInfo = getCatalogInfo();
 
     const responseData = {
       query: query,
       elapsedMs: elapsedMs,
       cards: matchedResult.cards,
       totalCards: matchedResult.totalCards,
-      lastPriceUpdate: getCatalogInfo(),
-      lastUpdatedDate: getCatalogInfo().formattedDate,
+      lastPriceUpdate: catalogInfo,
+      lastUpdatedDate: catalogInfo.formattedDate,
       counts: {
         golopolis: golopolisProds.length,
         actual: actualProds.length,
-        dia: diaProds.length,
-        mercadolibre: meliProds.length
+        dia: diaProds.length
       },
       stores: {
         golopolis: { name: 'Golópolis', branch: 'Las Flores', count: golopolisProds.length },
         actual: { name: 'Actual', branch: 'Las Flores', count: actualProds.length },
-        dia: { name: 'Día%', branch: 'Día Online', count: diaProds.length },
-        mercadolibre: {
-          name: 'Mercado Libre',
-          branch: 'Full Súper ⚡',
-          count: meliProds.length,
-          pending: false
-        }
+        dia: { name: 'Día%', branch: 'Día Online', count: diaProds.length }
       },
-      meliPending: false,
       timestamp: new Date().toISOString()
     };
 
-    // Cache full data
-    searchCache.set(cacheKey, {
-      golo: golopolisProds,
-      actual: actualProds,
-      dia: diaProds,
-      meli: meliProds,
-      hasFullResult: true,
+    setCachedSearch(cacheKey, {
       data: responseData,
       timestamp: Date.now()
     });
 
     return res.json(responseData);
   } catch (error) {
-    console.error('[Search Fast] Error general:', error);
+    console.error('[Search] Error general:', error);
     return res.status(500).json({ error: 'Error al consultar las tiendas', details: error.message });
-  }
-});
-
-// Progressive async endpoint for Mercado Libre
-app.get('/api/search/meli', async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  const query = (req.query.q || '').trim();
-  if (!query || query.length < 2) {
-    return res.status(400).json({ error: 'Debes ingresar un término de búsqueda válido.' });
-  }
-
-  const cacheKey = query.toLowerCase();
-  console.log(`[Search Meli Async] Consultando Mercado Libre para: "${query}"...`);
-  const startTime = Date.now();
-
-  try {
-    const meliProds = await searchMercadoLibre(query);
-    const elapsedMs = Date.now() - startTime;
-    console.log(`[Search Meli Async] Mercado Libre respondió en ${elapsedMs}ms: ${meliProds.length} productos (bloqueado: ${meliProds.blockedByBot || false})`);
-
-    const cached = searchCache.get(cacheKey) || {};
-    let golo = cached.golo;
-    let actual = cached.actual;
-    let dia = cached.dia;
-
-    if (!golo || !actual || !dia) {
-      const [goloRes, actualRes, diaRes] = await Promise.allSettled([
-        searchGolopolis(query),
-        searchActual(query),
-        searchDia(query)
-      ]);
-      golo = goloRes.status === 'fulfilled' ? goloRes.value : [];
-      actual = actualRes.status === 'fulfilled' ? actualRes.value : [];
-      dia = diaRes.status === 'fulfilled' ? diaRes.value : [];
-    }
-
-    // Re-match all 4 stores together
-    const matchedResult = matchProducts(golo, actual, dia, meliProds, query);
-    const meliBlocked = meliProds.blockedByBot === true;
-
-    const responseData = {
-      query: query,
-      elapsedMs: elapsedMs,
-      cards: matchedResult.cards,
-      totalCards: matchedResult.totalCards,
-      lastPriceUpdate: getCatalogInfo(),
-      lastUpdatedDate: getCatalogInfo().formattedDate,
-      counts: {
-        golopolis: golo.length,
-        actual: actual.length,
-        dia: dia.length,
-        mercadolibre: meliProds.length
-      },
-      stores: {
-        golopolis: { name: 'Golópolis', branch: 'Las Flores', count: golo.length },
-        actual: { name: 'Actual', branch: 'Las Flores', count: actual.length },
-        dia: { name: 'Día%', branch: 'Día Online', count: dia.length },
-        mercadolibre: {
-          name: 'Mercado Libre',
-          branch: 'Full Súper ⚡',
-          count: meliProds.length,
-          blockedByBot: meliBlocked,
-          pending: false
-        }
-      },
-      meliProducts: meliProds,
-      timestamp: new Date().toISOString()
-    };
-
-    // Update cache with full 4-store result
-    searchCache.set(cacheKey, {
-      ...cached,
-      meli: meliProds,
-      hasFullResult: true,
-      data: responseData,
-      timestamp: Date.now()
-    });
-
-    return res.json(responseData);
-  } catch (error) {
-    console.error('[Search Meli Async] Error:', error);
-    return res.status(500).json({ error: 'Error al consultar Mercado Libre', details: error.message });
-  }
-});
-
-// Temporary diagnostic endpoint for Golopolis
-app.get('/api/test-golo', async (req, res) => {
-  const q = req.query.q || 'atun';
-  try {
-    const url = `https://golopolis.com.ar/app/?action=products&search=${encodeURIComponent(q)}`;
-    const t0 = Date.now();
-    const r = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Cookie': 'suite-company-id=227; PHPSESSID=comparador_las_flores_session'
-      },
-      signal: AbortSignal.timeout(8000)
-    });
-    const html = await r.text();
-    const match = html.match(/aProducts\s*=\s*(\[[\s\S]*?\]);/);
-    let parsedCount = 0;
-    if (match) {
-      try { parsedCount = JSON.parse(match[1]).length; } catch (e) {}
-    }
-    res.json({
-      status: r.status,
-      timeMs: Date.now() - t0,
-      len: html.length,
-      hasAProducts: Boolean(match),
-      parsedCount,
-      preview: html.substring(0, 500)
-    });
-  } catch (e) {
-    res.json({ error: e.message });
   }
 });
 
@@ -292,20 +194,18 @@ app.post('/api/admin/trigger-update', async (req, res) => {
       'User-Agent': 'Super-Comparador-App'
     };
 
-    // 1. Control de Seguridad: Límite de 1 ejecución diaria
+    // 1. Control de Seguridad: Límite de 1 ejecución diaria (usando el token autenticado)
+    let previousRunId = null;
     const checkUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/actions/workflows/${WORKFLOW_NAME}/runs?per_page=1`;
-    const checkRes = await fetch(checkUrl, {
-      headers: {
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'Super-Comparador-App'
-      }
-    });
+    const checkRes = await fetch(checkUrl, { headers });
 
     if (checkRes.ok) {
       const runsData = await checkRes.json();
       const latest = runsData.workflow_runs?.[0];
 
       if (latest) {
+        previousRunId = latest.id;
+
         // Bloquear si ya hay una ejecución en curso
         if (latest.status === 'in_progress' || latest.status === 'queued') {
           return res.status(409).json({
@@ -318,7 +218,7 @@ app.post('/api/admin/trigger-update', async (req, res) => {
           const runTime = new Date(latest.created_at).getTime();
           const elapsedMs = Date.now() - runTime;
           const elapsedHours = elapsedMs / (1000 * 60 * 60);
-          const COOLDOWN_HOURS = 20; // 20 horas asegura máximo 1 ejecución por día calendario
+          const COOLDOWN_HOURS = 20;
 
           if (elapsedHours < COOLDOWN_HOURS) {
             const hoursLeft = Math.ceil(COOLDOWN_HOURS - elapsedHours);
@@ -348,6 +248,7 @@ app.post('/api/admin/trigger-update', async (req, res) => {
     if (ghRes.status === 204) {
       return res.json({
         success: true,
+        previousRunId,
         message: '¡Actualización iniciada exitosamente en GitHub Actions! El servidor en la nube ya está procesando los catálogos.'
       });
     }
@@ -364,7 +265,9 @@ app.post('/api/admin/trigger-update', async (req, res) => {
 // Consultar progreso y estado en vivo del workflow
 app.get('/api/admin/workflow-status', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  const token = (req.query.token || process.env.GITHUB_PAT || process.env.GITHUB_TOKEN || '').trim();
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = (bearerToken || req.query.token || process.env.GITHUB_PAT || process.env.GITHUB_TOKEN || '').trim();
 
   const headers = {
     'User-Agent': 'Super-Comparador-App',
@@ -495,14 +398,13 @@ app.get('/api/admin/workflow-status', async (req, res) => {
 app.get('/api/health', async (req, res) => {
   res.json({
     status: 'ok',
-    app: 'Comparador de Supermercados Las Flores + Mercado Libre Full',
-    version: '1.2.0',
+    app: 'Comparador de Supermercados Las Flores',
+    version: '1.3.0',
     deployment: process.env.VERCEL ? 'vercel-serverless' : 'standalone-node',
     stores: [
       { name: 'Golópolis', branch: 'Las Flores', id: 227 },
       { name: 'Actual Supermercados', branch: 'Las Flores', id: 10 },
-      { name: 'Día%', branch: 'Día Online' },
-      { name: 'Mercado Libre', branch: 'Full Súper ⚡' }
+      { name: 'Día%', branch: 'Día Online' }
     ]
   });
 });
@@ -519,14 +421,15 @@ function getLocalNetworkIp() {
   return 'localhost';
 }
 
-// Start standalone server only when NOT running as a Vercel Serverless Function
-if (!process.env.VERCEL) {
+// Start standalone server only when executed directly and NOT on Vercel Serverless
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (!process.env.VERCEL && isDirectRun) {
   app.listen(PORT, '0.0.0.0', () => {
     const localIp = getLocalNetworkIp();
     console.log(`\n================================================================`);
-    console.log(`🛒 Comparador de Precios (Las Flores + Mercado Libre Full)`);
+    console.log(`🛒 Comparador de Precios - Supermercados Las Flores`);
     console.log(`================================================================`);
-    console.log(`PC (Navegador):       http://localhost:${PORT}`);
+    console.log(`PC (Navegador):        http://localhost:${PORT}`);
     console.log(`Celular (Misma Wi-Fi): http://${localIp}:${PORT}`);
     console.log(`================================================================\n`);
   });
